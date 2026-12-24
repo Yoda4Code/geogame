@@ -1,17 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as m from "../app/moteur.js";
-import { PAYS, REGIONS } from "../app/pays.js";
-import { FORMES } from "../app/carte-donnees.js";
+import { PAYS, PAR_ID, TERRAINS, CONTINENTS } from "../app/pays.js";
+import { distanceKm } from "../app/geometrie.js";
+const CARTES = {};
+for (const c of ["monde", ...Object.keys(CONTINENTS)]) CARTES[c] = (await import(`../app/cartes/${c}.js`)).default;
 const T = 1e12;
 
-test("données : 46 pays complets, régions valides", () => {
-  assert.equal(PAYS.length, 46);
-  assert.deepEqual(REGIONS.map((r) => r.pays.length), [46, 23, 23]);
+test("données : 196 pays complets, sans doublon, dans les bons terrains", () => {
+  assert.equal(PAYS.length, 196);
+  assert.equal(new Set(PAYS.map((p) => p.id)).size, 196);
+  assert.equal(new Set(PAYS.map((p) => m.normaliser(p.capitale))).size, 196);
   for (const p of PAYS) {
-    assert.equal(REGIONS.filter((r) => r.pays.includes(p)).length, 2, p.id);
-    assert.ok(FORMES[p.id].d && p.anecdote, p.id);
+    const n = TERRAINS.filter((t) => t.pays.includes(p)).length;
+    assert.equal(n, p.continent === "oceanie" ? 2 : 3, p.id);
+    for (const c of ["monde", p.continent]) {
+      const f = CARTES[c].formes[p.id];
+      assert.ok(f && (f.d || c === "monde" || p.id === "TUV") && [...f.xy, ...f.cadre].every(Number.isFinite), `${p.id} ${c}`);
+    }
+    assert.ok(p.anecdote, p.id);
   }
+});
+test("distances réelles entre capitales", () => {
+  const d = (a, b) => { const c = CARTES[PAR_ID[a].continent]; return distanceKm(c, c.formes[a].xy, c.formes[b].xy); };
+  for (const [a, b, km] of [["FRA", "DEU", 878], ["EGY", "ZAF", 6190], ["TUR", "JPN", 8770], ["CAN", "ARG", 9080], ["AUS", "NZL", 2325]])
+    assert.ok(Math.abs(d(a, b) - km) / km < 0.02, `${a}-${b} ${d(a, b)}`);
+});
+test("ancienne sauvegarde reprise sans perte", () => {
+  const e = m.migrer({ version: 1, record: 70, pays: { FRA: { niveau: 3, serie: 1, echeance: 5 } } });
+  assert.deepEqual(e.records, { europe: 70 }); assert.equal(e.pays.FRA.niveau, 3); assert.equal(e.terrain, "europe");
 });
 test("un pays monte bronze, argent, or puis reste en or", () => {
   const e = m.nouvelEtat(), types = [];
@@ -60,4 +77,9 @@ test("saisie : accents, alias, fautes", () => {
   assert.equal(v("HUN", "Bucarest"), "faux");
   assert.equal(v("LVA", "Rica"), "faux");
   assert.equal(v("FRA", ""), "faux");
+  for (const p of PAYS) for (const a of p.alias) assert.equal(v(p.id, a), "exact", a);
+  assert.equal(v("TCD", "ndjamena"), "exact");
+  assert.equal(v("VCT", "Kingston"), "faux");
+  assert.equal(v("JAM", "Kingstown"), "faux");
+  assert.equal(v("EGY", "caire"), "exact");
 });

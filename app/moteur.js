@@ -3,18 +3,23 @@ import { PAYS, PAR_ID } from "./pays.js";
 
 export const JOUR = 86400000;
 export const QUESTIONS_PAR_PARTIE = 10;
-export const TOLERANCE_KM = 150;
 export const DUREE_CHRONO = 60;
 export const MIN_CHRONO = 4;
 export const NIVEAUX = ["gris", "bronze", "argent", "or"];
 const DELAIS = [0, 1, 3, 7]; // jours avant qu'un pays se ternisse
 
-export const nouvelEtat = () => ({ version: 1, pays: {}, record: 0 });
+export const nouvelEtat = () => ({ version: 1, pays: {}, records: {}, terrain: "europe" });
+/** Reprend une ancienne sauvegarde (Europe seule, un seul record). */
+export function migrer(e) {
+  if (!e.records) { e.records = e.record ? { europe: e.record } : {}; delete e.record; }
+  e.terrain ??= "europe";
+  return e;
+}
 export const fiche = (etat, id) => etat.pays[id] ?? { niveau: 0, serie: 0, echeance: 0 };
 export const terni = (etat, id, t) => { const f = fiche(etat, id); return f.niveau > 0 && t >= f.echeance; };
 export const ternis = (etat, t) => PAYS.filter((p) => terni(etat, p.id, t))
   .sort((a, b) => fiche(etat, a.id).echeance - fiche(etat, b.id).echeance);
-export const decouverts = (etat) => PAYS.filter((p) => fiche(etat, p.id).niveau > 0);
+export const decouverts = (etat, liste = PAYS) => liste.filter((p) => fiche(etat, p.id).niveau > 0);
 export const conquete = (etat, liste = PAYS) =>
   Math.floor((100 * liste.reduce((s, p) => s + fiche(etat, p.id).niveau, 0)) / (3 * liste.length));
 
@@ -64,12 +69,12 @@ const melanger = (a, alea) => { a = [...a];
 export function propositions(id, alea = Math.random) {
   const p = PAR_ID[id];
   const region = melanger(PAYS.filter((q) => q.id !== id && q.zone === p.zone), alea).slice(0, 2);
-  const autres = melanger(PAYS.filter((q) => q.id !== id && !region.includes(q)), alea).slice(0, 1);
+  const autres = melanger(PAYS.filter((q) => q.id !== id && q.continent === p.continent && !region.includes(q)), alea).slice(0, 3 - region.length);
   return melanger([p, ...region, ...autres], alea);
 }
 
 export const normaliser = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-  .replace(/ø/g, "o").replace(/[^a-z]+/g, " ").trim();
+  .replace(/ø/g, "o").replace(/[^a-z]+/g, "");
 
 export function distanceTexte(a, b) {
   let l = Array.from({ length: b.length + 1 }, (_, i) => i);

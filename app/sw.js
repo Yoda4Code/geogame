@@ -1,6 +1,6 @@
 // VERSION est remplacée automatiquement à chaque publication.
 const VERSION = "cap-1";
-const FICHIERS = ["./", "index.html", "style.css", "app.js", "carte.js", "carte-donnees.js", "moteur.js", "pays.js",
+const FICHIERS = ["./", "index.html", "style.css", "app.js", "carte.js", "geometrie.js", ...["monde", "europe", "afrique", "asie", "amerique", "oceanie"].map((c) => `cartes/${c}.js`), "moteur.js", "pays.js",
   "police.woff2", "police-ext.woff2", "manifest.webmanifest", "icones/icone.svg", "icones/icone-192.png", "icones/icone-512.png", "icones/icone-masque-512.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSION)
   .then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));

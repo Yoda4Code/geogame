@@ -1,6 +1,6 @@
 {
   "id": "./", "name": "Cap, les capitales", "short_name": "Cap", "lang": "fr",
-  "description": "Conquiers les capitales d'Europe, une par une.",
+  "description": "Conquiers les capitales du monde, une par une.",
   "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait",
   "background_color": "#0d4757", "theme_color": "#0d4757", "categories": ["games", "education"],
   "icons": [

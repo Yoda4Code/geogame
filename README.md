@@ -1,6 +1,6 @@
 # Cap
 
-Un jeu pour conquérir les capitales d'Europe, installable sur Android et jouable hors ligne.
+Un jeu pour conquérir les capitales du monde (196 pays), installable sur Android et jouable hors ligne.
 
 **Jouer : https://yoda4code.github.io/geogame/**
 
