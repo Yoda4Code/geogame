@@ -2,6 +2,7 @@ import { PAYS, PAR_ID, CONTINENTS, TERRAINS, terrain } from "./pays.js";
 import { creerCarte } from "./carte.js";
 import * as M from "./moteur.js";
 import * as D from "./defis.js";
+import * as S from "./sauvegarde.js";
 import { creerTrajets } from "./ecran-trajets.js";
 import DRAPEAUX from "./drapeaux.js";
 import { ANECDOTES, drapeauxProches, JUMEAUX } from "./drapeaux-infos.js";
@@ -57,9 +58,11 @@ const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.ma
 const ANDROID = /Android/.test(UA);
 const DANS_UNE_APPLI = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|Snapchat|TikTok|musical_ly|Line\//i.test(UA);
 const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const boutonInstaller = () => (!DEJA_INSTALLE && (installation || IOS || ANDROID) ? `<button class="lien" data-a="installer">Installer Cap sur le téléphone</button>` : "");
+const boutonInstaller = () => (!DEJA_INSTALLE && (installation || IOS || ANDROID) ? `<button class="lien" data-a="installer">Installer Cap</button>` : "");
+const liens = () => `<div class="liens">${boutonInstaller()}<button class="lien" data-a="sauvegarde">Sauvegarde</button></div>`;
 Object.assign(ACTIONS, {
   jeu: (b) => { etat.jeu = b.dataset.id; sauver(); ecranAccueil(); },
+  sauvegarde: () => aller(ecranSauvegarde),
   installer: async () => {
     if (!installation) return aller(ecranInstaller);
     const i = installation; installation = null; await i.prompt(); ecranAccueil(); },
@@ -68,7 +71,7 @@ const boutonsFin = (defi, action, texte) => defi
   ? `<div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="defier">Renvoyer le défi</button></div>`
   : pourDefi ? `<div class="deux"><button class="bouton" data-a="${action}">${texte}</button><button class="bouton fort" data-a="defier">Envoyer le défi</button></div>`
   : `<button class="bouton" data-a="defier">Défier un pote</button><div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="${action}">${texte}</button></div>`;
-const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, selecteur, croix: CROIX, bas: boutonInstaller, duel, boutonsFin, ecranEnvoi, globe,
+const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, selecteur, croix: CROIX, bas: liens, duel, boutonsFin, ecranEnvoi, globe,
   defier: () => { pourDefi = true; },
   partager: (texte, b) => partager(`${texte}\n${adresse()}#jour`, b),
   debuter: () => { arreter(); partie = { mode: "trajet" }; } });
@@ -76,7 +79,7 @@ const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, sel
 /** Marche à suivre quand le navigateur ne propose pas l'installation lui-même. */
 function ecranInstaller() {
   const etapes = DANS_UNE_APPLI
-    ? [`Touche le menu de cette page (⋮ ou …), puis « Ouvrir dans ${IOS ? "Safari" : "Chrome"} » ou « Ouvrir dans le navigateur ».`, "Touche à nouveau « Installer Cap sur le téléphone »."]
+    ? [`Touche le menu de cette page (⋮ ou …), puis « Ouvrir dans ${IOS ? "Safari" : "Chrome"} » ou « Ouvrir dans le navigateur ».`, "Touche à nouveau « Installer Cap »."]
     : IOS ? ["Touche le bouton Partager : un carré avec une flèche vers le haut. Il est parfois rangé dans le menu … du navigateur.", "Fais défiler et touche « Sur l'écran d'accueil ».", "Touche « Ajouter »."]
       : ["Ouvre cette page dans Chrome, si ce n'est pas déjà fait.", "Touche le menu ⋮ en haut à droite.", "Touche « Ajouter à l'écran d'accueil » ou « Installer l'application »."];
   afficher(`<div class="barre">${CROIX}<span>Installer Cap</span></div>`, `<h2>${DANS_UNE_APPLI ? "Ouvre d'abord le vrai navigateur" : "Ajoute Cap à ton écran d'accueil"}</h2>
@@ -112,7 +115,7 @@ function ecranAccueil() {
       <button class="bouton" data-a="reviser" ${aRaviver ? "" : "disabled"}>Réviser<small>${aRaviver ? `${aRaviver} terni${aRaviver > 1 ? "s" : ""}` : "Rien à revoir"}</small></button>
       <button class="bouton" data-a="defi">Défier<small>Un pote</small></button>
     </div>
-    ${boutonInstaller()}`, {
+    ${liens()}`, {
     continuer: () => aller(() => {
       const t = terrain(dernier.terrain);
       if (dernier.mode === "epingle") return lancer("epingle", M.choixEpingle(J(), t.pays), t);
@@ -346,6 +349,73 @@ function duel(defi, moi) {
   const c = D.comparer(defi.genre, moi, defi.resultat), lui = D.echapper(defi.pseudo || "Ton pote");
   return `<div class="duel ${c > 0 ? "gagne" : ""}"><b>${c > 0 ? "Défi gagné !" : c < 0 ? `${lui} garde l'avantage.` : "Égalité parfaite !"}</b>
     <span>Toi</span><span>${D.dire(defi, moi)}</span><span>${lui}</span><span>${D.dire(defi, defi.resultat)}</span></div>`;
+}
+
+// Sauvegarde : un fichier à garder ailleurs que sur ce téléphone.
+const leJour = (t) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+function fichierSauvegarde() {
+  const t = maintenant(), d = new Date(t), n = (x) => String(x).padStart(2, "0");
+  // .txt : le partage d'Android refuse les fichiers .json
+  return { t, fichier: new File([S.ecrire(etat, t)], `cap-sauvegarde-${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())}.txt`, { type: "text/plain" }) };
+}
+function ecranSauvegarde(message = "") {
+  arreter();
+  const r = S.resume(etat), vide = !r.capitales && !r.drapeaux && !r.trajets;
+  const partage = !!navigator.canShare?.({ files: [new File(["x"], "x.txt", { type: "text/plain" })] });
+  const fait = (t) => { etat.sauvegardeLe = t; sauver(); };
+  afficher(`<div class="barre">${CROIX}<span>Sauvegarde</span></div>`, `<h2>Garde ta progression</h2>
+    <p>${vide ? "Tu n'as encore rien à sauvegarder. Si tu as déjà un fichier, tu peux le restaurer ici." : "Elle n'existe que sur ce téléphone. Mets une copie dans tes mails, ton Drive ou une conversation."}</p>
+    ${vide ? "" : `<p class="consigne" id="etat-sauvegarde">${etat.sauvegardeLe ? `Dernière sauvegarde : ${leJour(etat.sauvegardeLe)}` : "Aucune sauvegarde pour l'instant"}</p>
+    ${partage ? `<button class="bouton fort" data-a="envoyer">Envoyer le fichier</button>` : ""}
+    ${partage && IOS ? "" : `<button class="bouton ${partage ? "" : "fort"}" data-a="telecharger">Enregistrer sur l'appareil</button>`}`}
+    <button class="bouton ${vide ? "fort" : ""}" data-a="restaurer">Restaurer un fichier</button>
+    <p class="erreur" role="alert">${message}</p>
+    <input type="file" accept=".txt,.json,text/plain,application/json" hidden>`, {
+    envoyer: async () => {
+      const { t, fichier } = fichierSauvegarde();
+      try { await navigator.share({ files: [fichier] }); fait(t); if ($("#etat-sauvegarde")) $("#etat-sauvegarde").textContent = "Fichier envoyé"; }
+      catch (e) { if (e.name !== "AbortError" && $(".erreur")) $(".erreur").textContent = "L'envoi n'a pas marché. Essaie d'enregistrer le fichier sur l'appareil."; }
+    },
+    telecharger: () => {
+      const { t, fichier } = fichierSauvegarde(), a = document.createElement("a");
+      a.href = URL.createObjectURL(fichier); a.download = fichier.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      fait(t); $("#etat-sauvegarde").textContent = "Fichier créé, cherche-le dans tes téléchargements";
+    },
+    restaurer: () => $("input[type=file]").click(),
+  });
+  $("input[type=file]").onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    let lu = null;
+    try { if (f.size < 1e6) lu = S.lire(await f.text()); } catch {}
+    if (!history.state?.jeu) return; // l'écran a été quitté entre-temps
+    if (lu) ecranRestaurer(lu); else ecranSauvegarde("Ce fichier n'est pas une sauvegarde de Cap. Choisis celui qui commence par cap-sauvegarde.");
+  };
+}
+/** Remplace la progression en mémoire et sur le téléphone. Rend false si l'écriture échoue. */
+function remplacer(nouveau) {
+  try { localStorage.setItem(CLE, JSON.stringify(nouveau)); } catch { return false; }
+  for (const k of Object.keys(etat)) delete etat[k];
+  Object.assign(etat, structuredClone(nouveau));
+  return true;
+}
+function ecranRestaurer({ etat: nouveau, date }) {
+  const a = S.resume(etat), b = S.resume(nouveau), ancien = structuredClone(etat);
+  const ligne = (nom, k) => `<tr><td>${nom}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`;
+  afficher(`<div class="barre">${CROIX}<span>Restaurer</span></div>`, `<h2>Remplacer ta progression ?</h2>
+    <table class="comparaison"><tr><td></td><th>Ici</th><th>${date ? `Fichier, ${new Date(date).toLocaleDateString("fr-FR")}` : "Fichier"}</th></tr>
+    ${ligne("Capitales", "capitales")}${ligne("Drapeaux", "drapeaux")}${ligne("Pays traversés", "trajets")}</table>
+    <p>La progression du fichier prendra la place de celle de ce téléphone.</p>
+    <p class="erreur" role="alert"></p>
+    <div class="deux"><button class="bouton" data-a="non">Annuler</button><button class="bouton fort" data-a="oui">Remplacer</button></div>`, {
+    non: () => ecranSauvegarde(),
+    oui: () => {
+      if (!remplacer(nouveau)) { $(".erreur").textContent = "Impossible d'enregistrer sur ce téléphone. Rien n'a été changé."; return; }
+      colorer();
+      afficher(`<div class="barre">${CROIX}<span>Sauvegarde</span></div>`, `<h2>Progression restaurée</h2><p>Tu reprends là où ce fichier s'était arrêté.</p>
+        <div class="deux"><button class="bouton" data-a="annuler">Annuler</button><button class="bouton fort" data-a="accueil">Accueil</button></div>`, {
+        annuler: () => { remplacer(ancien); colorer(); ecranSauvegarde(); } });
+    },
+  });
 }
 
 const adresse = () => location.origin + location.pathname.replace(/index\.html$/, "");

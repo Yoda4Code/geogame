@@ -193,3 +193,17 @@ test("défis : qui gagne", () => {
   assert.ok(Df.comparer("t", [7, 1], [8, 0]) > 0); assert.ok(Df.comparer("t", [7, 1], [7, 0]) < 0); assert.equal(Df.comparer("c", [70], [70]), 0);
   const a = Df.hasard(42), b = Df.hasard(42); for (let i = 0; i < 50; i++) assert.equal(a(), b());
 });
+test("sauvegarde : aller-retour fidèle, fichiers étrangers refusés, contenu piégé écarté", async () => {
+  const S = await import("../app/sauvegarde.js"), e = m.nouvelEtat();
+  for (let i = 0; i < 3; i++) m.repondre(e, "FRA", true, "conquete", T);
+  m.repondre(e.drapeaux, "TCD", true, "conquete", T);
+  Object.assign(e, { terrain: "afrique", jeu: "trajets", pseudo: "Zoé", fetes: ["oceanie-1"], sauvegardeLe: T, derniers: { capitales: { mode: "epingle", terrain: "asie" } },
+    chemins: { vus: ["FRA", "ESP"], niveaux: { balade: { parties: 2, etoiles: 5 } }, jour: { date: "2026-12-24", etoiles: 2 }, serie: 4 } });
+  e.records = { europe: 70, "epingle-asie": 800 }; e.drapeaux.fetes = [];
+  assert.deepEqual(S.lire(S.ecrire(e, T)), { etat: e, date: T });
+  assert.deepEqual(S.resume(e), { capitales: 1, drapeaux: 1, trajets: 2 });
+  for (const t of ["", "null", "[]", "{}", "bonjour", '{"cap":"sauvegarde","version":1}', S.ecrire(e, T).slice(0, -20), S.ecrire({ version: 9 }, T)]) assert.equal(S.lire(t), null, t);
+  const x = "<img src=x onerror=alert(1)>", p = S.lire(S.ecrire({ version: 1, terrain: x, jeu: x, records: { europe: x, [x]: 5 }, pays: { [x]: { niveau: 1 }, constructor: { niveau: 1 }, FRA: { niveau: x, serie: -1, echeance: x }, ESP: null },
+    fetes: [x, 3], derniers: { capitales: { mode: x, terrain: "asie" } }, chemins: { vus: [x, 4], niveaux: { balade: { parties: 1, etoiles: x } }, jour: { date: x, etoiles: x }, serie: x }, drapeaux: 4 }, x));
+  assert.ok(!JSON.stringify(p).includes("<")); assert.equal(p.etat.terrain, "europe"); assert.equal(p.etat.pays.FRA.niveau, 0);
+});

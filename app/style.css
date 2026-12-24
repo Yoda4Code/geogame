@@ -74,7 +74,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid #1f8fb0; outline-
 .duel b { grid-column: 1 / -1; font-size: 20px; } .duel.gagne { background: var(--or); } .duel span { overflow-wrap: anywhere; }
 .bilan-defi { font-size: 21px; font-weight: 750; } .champ { display: block; font-weight: 650; } .champ input { margin-top: 6px; }
 .lien { display: block; margin-inline: auto; min-height: 44px; padding: 0 12px; font-weight: 600; font-size: 16px; text-decoration: underline; text-underline-offset: 3px; }
-.pile > .lien { margin-top: 4px; }
+.liens { display: flex; justify-content: center; } .liens .lien { margin: 0; }
+.pile > .liens { margin-top: 4px; }
+.erreur { color: var(--faux); font-weight: 650; } .erreur:empty { display: none; }
+.comparaison { width: 100%; border-collapse: collapse; } .comparaison th, .comparaison td { padding: 8px 0 8px 14px; text-align: right; border-bottom: 1px solid var(--papier2); }
+.comparaison th { font-weight: 650; } .comparaison td { font-weight: 800; font-size: 19px; } .comparaison :is(th, td):first-child { padding-left: 0; text-align: left; font-weight: 500; font-size: inherit; }
 .drapeau.cache { display: grid; place-items: center; background: var(--papier2); font-weight: 800; font-size: 30px; }
 .fete { font-size: 40px; font-weight: 800; }
 .titre-trajet { font-size: 23px; }
@@ -125,14 +129,8 @@ input { font: 700 22px Bricolage, sans-serif; color: var(--encre); width: 100%; 
 }
 @media (max-height: 520px) {
   /* clavier ouvert */
-  .pile > * + * { margin-top: 6px; } #panneau { padding: 10px 16px; } .duel { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 14px; border-radius: 14px; background: #fff; font-weight: 650; }
-.duel b { grid-column: 1 / -1; font-size: 20px; } .duel.gagne { background: var(--or); } .duel span { overflow-wrap: anywhere; }
-.bilan-defi { font-size: 21px; font-weight: 750; } .champ { display: block; font-weight: 650; } .champ input { margin-top: 6px; }
-.lien { display: block; margin-inline: auto; min-height: 44px; padding: 0 12px; font-weight: 600; font-size: 16px; text-decoration: underline; text-underline-offset: 3px; }
-.pile > .lien { margin-top: 4px; }
-.drapeau.cache { display: grid; place-items: center; background: var(--papier2); font-weight: 800; font-size: 30px; }
-.fete { font-size: 40px; font-weight: 800; }
-.titre-trajet { font-size: 19px; }
+  .pile > * + * { margin-top: 6px; } #panneau { padding: 10px 16px; }
+  .titre-trajet { font-size: 19px; }
   .ferme { display: none; } #scene::after { height: 46px; } #haut { padding-top: 8px; }
   .saisie input { height: 48px; } .petits .bouton { min-height: 40px; }
 }
