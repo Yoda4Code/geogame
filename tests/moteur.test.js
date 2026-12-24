@@ -98,3 +98,29 @@ test("la conquête mélange les questions dès trois pays en argent", () => {
   for (let i = 0; i < 2000; i++) n[m.typeQuestion(e, m.choisirPays(e, l, [], T).id, "conquete")]++;
   assert.ok(n.choix > 1000 && n.ecrire > 80 && n.placer > 300, JSON.stringify(n));
 });
+
+const I = await import("../app/drapeaux-infos.js");
+const IMAGES = (await import("../app/drapeaux.js")).default;
+test("drapeaux : images, anecdotes et ressemblances valides", () => {
+  for (const p of PAYS) assert.match(IMAGES[p.id], /^data:image\/webp/, p.id);
+  for (const id of [...Object.keys(I.ANECDOTES), ...Object.keys(I.AUTRES_NOMS)]) assert.ok(PAR_ID[id], id);
+  assert.deepEqual(PAYS.filter((p) => !I.drapeauxProches(p.id).length).map((p) => p.id), []);
+});
+test("drapeaux : quatre choix, sans jumeaux", () => {
+  for (const p of PAYS) for (let i = 0; i < 30; i++) {
+    const q = m.propositionsDrapeau(p.id).map((x) => x.id);
+    assert.equal(new Set(q).size, 4, p.id); assert.ok(q.includes(p.id));
+    for (const x of q) assert.ok(!q.includes(I.JUMEAUX[x]), q.join());
+  }
+});
+test("drapeaux : noms écrits", () => {
+  const v = m.verifierNom;
+  for (const p of PAYS) for (const n of [p.nom, ...(I.AUTRES_NOMS[p.id] ?? [])]) assert.equal(v(p.id, n), "exact", n);
+  assert.equal(v("FRA", "la France"), "exact"); assert.equal(v("ITA", "l'italie"), "exact"); assert.equal(v("LAO", "Laos"), "exact"); assert.equal(v("LVA", "lettonie"), "exact");
+  assert.equal(v("TCD", "Roumanie"), "jumeau"); assert.equal(v("NGA", "Niger"), "faux"); assert.equal(v("GMB", "Zambie"), "faux");
+  assert.equal(v("PRY", "Uruguay"), "faux"); assert.equal(v("KAZ", "Kazakstan"), "proche");
+});
+test("drapeaux : progression séparée des capitales", () => {
+  const e = m.nouvelEtat(); m.repondre(e.drapeaux, "FRA", true, "conquete", T);
+  assert.equal(m.fiche(e, "FRA").niveau, 0); assert.equal(m.fiche(e.drapeaux, "FRA").niveau, 1);
+});

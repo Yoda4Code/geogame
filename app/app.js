@@ -1,6 +1,8 @@
 import { PAYS, PAR_ID, CONTINENTS, TERRAINS, terrain } from "./pays.js";
 import { creerCarte } from "./carte.js";
 import * as M from "./moteur.js";
+import DRAPEAUX from "./drapeaux.js";
+import { ANECDOTES, drapeauxProches, JUMEAUX } from "./drapeaux-infos.js";
 
 const CLE = "cap-partie";
 const $ = (s, r = document) => r.querySelector(s);
@@ -8,6 +10,10 @@ const panneau = $("#panneau"), haut = $("#haut");
 const carte = creerCarte($("#carte"));
 const maintenant = () => Date.now();
 const etat = charger();
+/** Progression du jeu choisi : capitales ou drapeaux. */
+const J = () => (enDrapeaux() ? etat.drapeaux : etat);
+const enDrapeaux = () => etat.jeu === "drapeaux";
+const drapeau = (id, classe = "") => `<img class="drapeau ${classe}" src="${DRAPEAUX[id]}" alt="">`;
 let partie = null, minuterie = 0, installation = null;
 
 function charger() {
@@ -19,7 +25,7 @@ const vibrer = (m) => navigator.vibrate?.(m);
 const ids = (liste) => liste.map((p) => p.id);
 const duContinent = (c) => ids(PAYS.filter((p) => p.continent === c));
 const MARGES = [64, 24, 46, 24];
-const colorer = () => carte.colorer(Object.fromEntries(PAYS.map((p) => [p.id, [M.fiche(etat, p.id).niveau, M.terni(etat, p.id, maintenant())]])));
+const colorer = () => carte.colorer(Object.fromEntries(PAYS.map((p) => [p.id, [M.fiche(J(), p.id).niveau, M.terni(J(), p.id, maintenant())]])));
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 const CROIX = `<button class="fermer" data-a="quitter" aria-label="Quitter"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M4 4l14 14M18 4L4 18"/></svg></button>`;
 
@@ -39,20 +45,23 @@ addEventListener("popstate", ecranAccueil);
 function arreter() { cancelAnimationFrame(minuterie); clearTimeout(partie?.attente); partie = null; }
 
 const medaille = (n) => ["à trouver", "bronze", "argent", "or"][n];
-const compter = (liste) => { const n = [0, 0, 0, 0]; liste.forEach((p) => n[M.fiche(etat, p.id).niveau]++); return n; };
+const compter = (liste) => { const n = [0, 0, 0, 0]; liste.forEach((p) => n[M.fiche(J(), p.id).niveau]++); return n; };
 
 function ecranAccueil() {
   arreter(); colorer();
   carte.montrer({ carte: "monde", cadre: ids(PAYS), marges: [120, 10, 36, 10] });
-  const n = compter(PAYS), aRaviver = M.ternis(etat, maintenant()).length;
-  afficher(`<h1>Cap</h1><p class="bilan-carte">${n[0] < PAYS.length ? `Monde conquis à ${M.conquete(etat)} %` : "Le monde est à conquérir"}</p>`, `
+  const n = compter(PAYS), aRaviver = M.ternis(J(), maintenant()).length;
+  afficher(`<h1>Cap</h1><p class="bilan-carte">${n[0] < PAYS.length ? `Monde conquis à ${M.conquete(J())} %` : enDrapeaux() ? "Tous les drapeaux sont à conquérir" : "Le monde est à conquérir"}</p>`, `
+    <div class="jeux">${[["capitales", "Capitales"], ["drapeaux", "Drapeaux"]].map(([id, nom]) =>
+      `<button data-a="jeu" data-id="${id}" aria-pressed="${id === etat.jeu}">${nom}</button>`).join("")}</div>
     <ul class="medailles">
       ${n.map((x, i) => `<li class="${M.NIVEAUX[i]}"><b>${x}</b>${medaille(i)}</li>`).join("")}
     </ul>
     <button class="bouton fort" data-a="regions">Jouer</button>
     <button class="bouton" data-a="reviser" ${aRaviver ? "" : "disabled"}>Réviser<small>${aRaviver ? `${aRaviver} pays terni${aRaviver > 1 ? "s" : ""}` : "Aucun pays terni"}</small></button>
     ${installation ? `<button class="bouton" data-a="installer">Installer sur le téléphone</button>` : ""}`, {
-    reviser: () => aller(() => lancer("revision", M.ternis(etat, maintenant()).slice(0, M.QUESTIONS_PAR_PARTIE))),
+    jeu: (b) => { etat.jeu = b.dataset.id; sauver(); ecranAccueil(); },
+    reviser: () => aller(() => lancer("revision", M.ternis(J(), maintenant()).slice(0, M.QUESTIONS_PAR_PARTIE))),
     installer: async () => { const i = installation; installation = null; await i.prompt(); ecranAccueil(); },
   });
 }
@@ -66,24 +75,24 @@ function cases(liste) {
 
 function ecranRegions() {
   arreter(); colorer();
-  const t = terrain(etat.terrain), connus = M.decouverts(etat, t.pays).length, record = etat.records[t.id];
+  const t = terrain(etat.terrain), connus = M.decouverts(J(), t.pays).length, record = J().records[t.id];
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES });
   const choisir = (id) => { etat.terrain = id; sauver(); ecranRegions(); };
-  afficher(`<div class="barre">${CROIX}<span>Où veux-tu jouer ?</span></div>`, `
+  afficher(`<div class="barre">${CROIX}<span>${enDrapeaux() ? "Drapeaux" : "Capitales"} : où veux-tu jouer ?</span></div>`, `
     <div class="continents">${[["monde", "Monde"], ...Object.entries(CONTINENTS).map(([id, c]) => [id, c.nom])].map(([id, nom]) =>
       `<button data-a="continent" data-id="${id}" aria-pressed="${id === t.carte}">${nom}</button>`).join("")}</div>
     <div class="regions">${TERRAINS.filter((r) => r.carte === t.carte).map((r) =>
-      `<button class="region" data-a="choisir" data-id="${r.id}" aria-pressed="${r === t}"><span>${r.nom} <small>${r.pays.length} pays</small></span><span>${M.conquete(etat, r.pays)} %</span>
+      `<button class="region" data-a="choisir" data-id="${r.id}" aria-pressed="${r === t}"><span>${r.nom} <small>${r.pays.length} pays</small></span><span>${M.conquete(J(), r.pays)} %</span>
         <span class="cases">${cases(r.pays)}</span></button>`).join("")}</div>
-    <div class="modes">
+    <div class="${enDrapeaux() ? "deux" : "modes"}">
       <button class="bouton" data-a="chrono" ${connus < M.MIN_CHRONO ? "disabled" : ""}>Chrono<small>${connus < M.MIN_CHRONO ? `Dès ${M.MIN_CHRONO} pays` : record ? `Record : ${record}` : "60 secondes"}</small></button>
-      <button class="bouton" data-a="epingle">Épingle<small>${etat.records[`epingle-${t.id}`] ? `Record : ${etat.records[`epingle-${t.id}`]}` : "Sans risque"}</small></button>
+      ${enDrapeaux() ? "" : `<button class="bouton" data-a="epingle">Épingle<small>${J().records[`epingle-${t.id}`] ? `Record : ${J().records[`epingle-${t.id}`]}` : "Sans risque"}</small></button>`}
       <button class="bouton fort" data-a="jouer">Conquérir<small>10 questions</small></button>
     </div>`, {
     continent: (b) => choisir(b.dataset.id), // chaque continent a un terrain du même nom
     choisir: (b) => choisir(b.dataset.id),
     chrono: () => lancerChrono(t),
-    epingle: () => lancer("epingle", M.choixEpingle(etat, t.pays), t),
+    epingle: () => lancer("epingle", M.choixEpingle(J(), t.pays), t),
     jouer: () => lancer("conquete", t.pays, t),
   });
 }
@@ -92,7 +101,7 @@ function ecranRegions() {
 function lancer(mode, liste, t = terrain("monde")) {
   arreter();
   partie = { mode, liste, terrain: t, score: 0, historique: [], total: mode !== "conquete" ? liste.length : M.QUESTIONS_PAR_PARTIE,
-    depart: Object.fromEntries(liste.map((p) => [p.id, M.fiche(etat, p.id).niveau])) };
+    depart: Object.fromEntries(liste.map((p) => [p.id, M.fiche(J(), p.id).niveau])) };
   question();
 }
 /** Sur un terrain mondial, on montre le continent du pays, sauf quand cela donnerait la réponse. */
@@ -108,9 +117,10 @@ const barre = () => `<div class="barre">${CROIX}<span class="etapes" role="img" 
 
 function question() {
   const { mode, liste, historique } = partie;
-  const p = mode !== "conquete" ? liste[historique.length] : M.choisirPays(etat, liste, historique, maintenant());
-  const type = mode === "epingle" ? "placer" : M.typeQuestion(etat, p.id, mode);
+  const p = mode !== "conquete" ? liste[historique.length] : M.choisirPays(J(), liste, historique, maintenant());
+  const type = mode === "epingle" ? "placer" : M.typeQuestion(J(), p.id, mode);
   colorer();
+  if (enDrapeaux()) return questionDrapeau(p, type);
   if (type === "choix") {
     const inverse = p.nom !== p.capitale && Math.random() < 0.35;
     carte.montrer({ ...scene(p, inverse), cible: inverse ? null : p.id });
@@ -120,16 +130,10 @@ function question() {
     } });
   } else if (type === "ecrire") {
     carte.montrer({ ...scene(p), cible: p.id });
-    afficher(barre(), `<div><p class="consigne">Écris la capitale</p><h2>${p.nom}</h2></div>
-      <form class="pile"><input aria-label="Capitale" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
-      <div class="deux"><button type="button" class="bouton" data-a="passer">Je ne sais pas</button><button class="bouton fort">Valider</button></div></form>`, {
-      passer: () => corriger(p, false, "") });
-    const champ = $("input"); champ.focus();
-    $("form").onsubmit = (e) => { e.preventDefault();
-      const s = champ.value.trim(); if (!s) return champ.focus();
-      const v = M.verifierTexte(p.id, s); champ.blur();
-      const span = document.createElement("span"); span.textContent = s;
-      corriger(p, v !== "faux", v === "exact" ? "" : v === "proche" ? `L'orthographe exacte est ${p.capitale}.` : `Tu as écrit « ${span.innerHTML} ».`); };
+    ecrire(p, `<div><p class="consigne">Écris la capitale</p><h2>${p.nom}</h2></div>`, "Capitale", (s) => {
+      const v = M.verifierTexte(p.id, s);
+      return [v !== "faux", v === "proche" ? `L'orthographe exacte est ${p.capitale}.` : ""];
+    });
   } else {
     let xy = null;
     carte.montrer({ ...scene(p), auToucher: (c) => { xy = c; carte.epingler([{ xy }]); vibrer(8); const b = $("[data-a=valider]"); b.disabled = false; b.textContent = "Valider"; } });
@@ -140,6 +144,44 @@ function question() {
         corriger(p, km <= CONTINENTS[p.continent].tolerance, `Ton épingle est à ${arrondi}\u00a0km.`, xy); },
     });
   }
+}
+
+// Bronze : nommer le drapeau parmi 4. Argent : retrouver le drapeau parmi 4. Or : écrire le pays.
+function questionDrapeau(p, type) {
+  const trouver = type === "ecrire";
+  carte.montrer({ ...scene(p, !trouver), cible: trouver ? p.id : null });
+  if (type === "placer") {
+    ecrire(p, `<div><p class="consigne">À quel pays est ce drapeau ?</p></div>${drapeau(p.id, "grand")}`, "Pays", (s) => {
+      const v = M.verifierNom(p.id, s);
+      return [v !== "faux", v === "jumeau" ? `${PAR_ID[JUMEAUX[p.id]].nom} a presque le même drapeau : on l'accepte.` : v === "proche" ? `L'orthographe exacte est ${p.nom}.` : ""];
+    });
+    return;
+  }
+  afficher(barre(), blocDrapeau(p, trouver), { repondre: (b) => {
+    const id = b.dataset.id, juste = id === p.id; marquer(b, p.id);
+    partie.attente = setTimeout(() => corriger(p, juste, juste ? "" : trouver ? `Tu as choisi le drapeau d'un autre pays : ${PAR_ID[id].nom}.` : `Tu as choisi ${PAR_ID[id].nom}.`), 550);
+  } });
+}
+const blocDrapeau = (p, trouver) => {
+  const l = M.propositionsDrapeau(p.id);
+  return trouver
+    ? `<div><p class="consigne">Quel est son drapeau ?</p><h2>${p.nom}</h2></div>
+      <div class="choix images">${l.map((q, i) => `<button data-a="repondre" data-id="${q.id}" aria-label="Drapeau ${i + 1}">${drapeau(q.id)}</button>`).join("")}</div>`
+    : `<p class="consigne">À quel pays est ce drapeau ?</p>${drapeau(p.id, "grand")}
+      <div class="choix">${l.map((q) => `<button data-a="repondre" data-id="${q.id}">${q.nom}</button>`).join("")}</div>`;
+};
+
+function ecrire(p, titre, label, verifier) {
+  afficher(barre(), `${titre}
+      <form class="pile"><input aria-label="${label}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+      <div class="deux"><button type="button" class="bouton" data-a="passer">Je ne sais pas</button><button class="bouton fort">Valider</button></div></form>`, {
+    passer: () => corriger(p, false, "") });
+  const champ = $("input"); champ.focus();
+  $("form").onsubmit = (e) => { e.preventDefault();
+    const s = champ.value.trim(); if (!s) return champ.focus();
+    const [juste, detail] = verifier(s); champ.blur();
+    const span = document.createElement("span"); span.textContent = s;
+    corriger(p, juste, juste ? detail : `Tu as écrit « ${span.innerHTML} ».`); };
 }
 
 const blocChoix = (p, inverse) => `<div><p class="consigne">${inverse ? "C'est la capitale de quel pays ?" : "Quelle est sa capitale ?"}</p><h2>${inverse ? p.capitale : p.nom}</h2></div>
@@ -153,34 +195,44 @@ function corriger(p, juste, detail, xy) {
   const epingle = partie.mode === "epingle", { tolerance, contexte } = CONTINENTS[p.continent];
   const points = epingle && xy ? M.pointsEpingle(carte.distance(p.id, xy), tolerance) : 0;
   partie.score += points;
-  const n = M.fiche(etat, p.id).niveau; // l'épingle libre ne change pas les niveaux
-  const { avant, apres } = epingle ? { avant: n, apres: n } : M.repondre(etat, p.id, juste, partie.mode, maintenant());
+  const n = M.fiche(J(), p.id).niveau; // l'épingle libre ne change pas les niveaux
+  const { avant, apres } = epingle ? { avant: n, apres: n } : M.repondre(J(), p.id, juste, partie.mode, maintenant());
   partie.historique.push({ id: p.id, juste, points }); sauver();
   vibrer(juste ? 25 : [40, 60, 40]);
   carte.montrer({ carte: p.continent, cible: p.id, marges: [80, 40, 56, 40], cadre: { pays: p.id, xy, contexte },
-    pointeurs: [...(xy ? [{ xy }] : []), { pays: p.id, genre: "capitale", texte: p.capitale }] });
+    pointeurs: [...(xy ? [{ xy }] : []), { pays: p.id, genre: enDrapeaux() ? "nom" : "capitale", texte: enDrapeaux() ? p.nom : p.capitale }] });
   colorer();
   const nom = M.NIVEAUX[apres];
   const change = apres > avant ? `${p.nom} passe en ${nom}` : apres < avant ? (apres ? `${p.nom} redescend en ${nom}` : `${p.nom} est à reconquérir`)
     : apres ? `${p.nom} reste en ${nom}` : `${p.nom} reste à trouver`;
   const fini = partie.historique.length >= partie.total;
   afficher(barre(), `<p class="verdict ${juste ? "juste" : "faux"}" role="status">${epingle ? `${points} point${points > 1 ? "s" : ""}.` : juste ? "Bien joué." : "Raté."} ${detail}</p>
-    <h2 class="serre">${p.capitale}${p.nom === p.capitale ? "" : `, ${p.nom}`}</h2>
-    <p>${p.anecdote}</p>${epingle ? `<p><b>Score : ${partie.score}</b> sur ${partie.historique.length * 100}</p>` : `<p class="niveau ${nom}">${change}</p>`}
+    ${enDrapeaux() ? ficheDrapeau(p) : `<h2 class="serre">${p.capitale}${p.nom === p.capitale ? "" : `, ${p.nom}`}</h2>
+    <p>${p.anecdote}</p>`}${epingle ? `<p><b>Score : ${partie.score}</b> sur ${partie.historique.length * 100}</p>` : `<p class="niveau ${nom}">${change}</p>`}
     <button class="bouton fort" data-a="suite">${fini ? "Voir le bilan" : "Question suivante"}</button>`, { suite: !fini ? question : epingle ? bilanEpingle : bilan });
 }
 
+function ficheDrapeau(p) {
+  const l = [JUMEAUX[p.id], ...drapeauxProches(p.id)].filter(Boolean).slice(0, 3);
+  return `<div class="fiche">${drapeau(p.id)}<h2>${p.nom}</h2></div>
+    ${ANECDOTES[p.id] ? `<p>${ANECDOTES[p.id]}</p>` : ""}
+    ${l.length ? `<div><p class="consigne">À ne pas confondre avec</p><div class="proches">${l.map((id) => `<span>${drapeau(id)}${PAR_ID[id].nom}</span>`).join("")}</div></div>` : ""}`;
+}
+
 function bilanEpingle() {
-  const { historique, score, terrain: t } = partie, cle = `epingle-${t.id}`, ancien = etat.records[cle] ?? 0, record = score > ancien;
-  if (record) { etat.records[cle] = score; sauver(); vibrer([30, 50, 30, 50, 80]); }
+  const { historique, score, terrain: t } = partie, cle = `epingle-${t.id}`, ancien = J().records[cle] ?? 0, record = score > ancien;
+  if (record) { J().records[cle] = score; sauver(); vibrer([30, 50, 30, 50, 80]); }
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES });
   afficher(`<div class="barre">${CROIX}<span>Bilan</span></div>`, `
     <div><h2>${score} points${record ? ", nouveau record" : ""}</h2><p>Sur ${historique.length * 100} possibles.${record ? "" : ` Record : ${ancien}.`}</p></div>
     <ul class="liste" style="max-height:30dvh;overflow-y:auto">${[...historique].sort((a, b) => a.points - b.points).map((h) =>
       `<li><span><b>${PAR_ID[h.id].capitale}</b> ${PAR_ID[h.id].nom === PAR_ID[h.id].capitale ? "" : PAR_ID[h.id].nom}</span><span>${h.points}</span></li>`).join("")}</ul>
     <div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="rejouer">Rejouer</button></div>`, {
-    rejouer: () => lancer("epingle", M.choixEpingle(etat, t.pays), t) });
+    rejouer: () => lancer("epingle", M.choixEpingle(J(), t.pays), t) });
 }
+
+const intitule = (id) => enDrapeaux() ? `<span class="ligne">${drapeau(id)}<b>${PAR_ID[id].nom}</b></span>`
+  : `<span><b>${PAR_ID[id].capitale}</b> ${PAR_ID[id].nom === PAR_ID[id].capitale ? "" : PAR_ID[id].nom}</span>`;
 
 function bilan() {
   const { historique, liste, depart, mode } = partie, justes = historique.filter((h) => h.juste).length;
@@ -188,12 +240,12 @@ function bilan() {
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES }); colorer();
   const vus = [...new Set(historique.map((h) => h.id))];
   const rates = new Set(historique.filter((h) => !h.juste).map((h) => h.id));
-  const gain = vus.filter((id) => M.fiche(etat, id).niveau > depart[id]).length;
+  const gain = vus.filter((id) => M.fiche(J(), id).niveau > depart[id]).length;
   vus.sort((a, b) => rates.has(b) - rates.has(a));
   afficher(`<div class="barre">${CROIX}<span>Bilan</span></div>`, `
     <div><h2>${pluriel(justes, "bonne réponse").replace("bonne réponses", "bonnes réponses")} sur ${historique.length}</h2>
-    <p>${gain ? `${gain} pays ${gain > 1 ? "ont" : "a"} gagné du terrain.` : mode === "revision" ? "Les pays réussis ont retrouvé leur éclat." : "Aucun pays gagné cette fois."}${rates.size ? " Les capitales ratées sont en tête de liste." : ""}</p></div>
-    <ul class="liste" style="max-height:30dvh;overflow-y:auto">${vus.map((id) => `<li><span><b>${PAR_ID[id].capitale}</b> ${PAR_ID[id].nom === PAR_ID[id].capitale ? "" : PAR_ID[id].nom}</span><span class="niveau ${M.NIVEAUX[M.fiche(etat, id).niveau]}">${rates.has(id) ? "à revoir" : medaille(M.fiche(etat, id).niveau)}</span></li>`).join("")}</ul>
+    <p>${gain ? `${gain} pays ${gain > 1 ? "ont" : "a"} gagné du terrain.` : mode === "revision" ? "Les pays réussis ont retrouvé leur éclat." : "Aucun pays gagné cette fois."}${rates.size ? ` ${enDrapeaux() ? "Les drapeaux ratés" : "Les capitales ratées"} sont en tête de liste.` : ""}</p></div>
+    <ul class="liste" style="max-height:30dvh;overflow-y:auto">${vus.map((id) => `<li>${intitule(id)}<span class="niveau ${M.NIVEAUX[M.fiche(J(), id).niveau]}">${rates.has(id) ? "à revoir" : medaille(M.fiche(J(), id).niveau)}</span></li>`).join("")}</ul>
     <div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="${mode === "revision" ? "regions" : "rejouer"}">${mode === "revision" ? "Conquérir" : "Rejouer"}</button></div>`, {
     rejouer: () => lancer("conquete", liste, t) });
 }
@@ -216,11 +268,11 @@ function lancerChrono(t) {
   minuterie = requestAnimationFrame(tic);
 }
 function questionChrono() {
-  const t = partie.terrain, connus = M.decouverts(etat, t.pays), l = connus.filter((p) => p.id !== partie.dernier && p.nom !== p.capitale);
+  const t = partie.terrain, connus = M.decouverts(J(), t.pays), l = connus.filter((p) => p.id !== partie.dernier && (enDrapeaux() || p.nom !== p.capitale));
   const p = l[Math.floor(Math.random() * l.length)] ?? connus[0]; partie.dernier = p.id;
-  const inverse = Math.random() < 0.4;
-  carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: [96, 10, 36, 10], cible: inverse ? null : p.id });
-  panneau.innerHTML = `<div class="pile">${blocChoix(p, inverse)}</div>`;
+  const inverse = Math.random() < 0.4, cacher = enDrapeaux() ? !inverse : inverse;
+  carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: [96, 10, 36, 10], cible: cacher ? null : p.id });
+  panneau.innerHTML = `<div class="pile">${enDrapeaux() ? blocDrapeau(p, inverse) : blocChoix(p, inverse)}</div>`;
   for (const b of document.querySelectorAll(".choix button")) b.onclick = () => {
     const juste = b.dataset.id === p.id; marquer(b, p.id);
     if (juste) { partie.combo++; partie.justes++; partie.score += M.pointsCombo(partie.combo); partie.meilleur = Math.max(partie.meilleur, partie.combo); vibrer(15); }
@@ -232,13 +284,13 @@ function questionChrono() {
 }
 function finChrono() {
   clearTimeout(partie.attente);
-  const { score, justes, meilleur, terrain: t } = partie, ancien = etat.records[t.id] ?? 0, rates = [...new Set(partie.rates)], record = score > ancien;
-  if (record) { etat.records[t.id] = score; sauver(); vibrer([30, 50, 30, 50, 80]); }
+  const { score, justes, meilleur, terrain: t } = partie, ancien = J().records[t.id] ?? 0, rates = [...new Set(partie.rates)], record = score > ancien;
+  if (record) { J().records[t.id] = score; sauver(); vibrer([30, 50, 30, 50, 80]); }
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES });
   afficher(`<div class="barre">${CROIX}<span>Temps écoulé</span></div>`, `
     <div><h2>${score} points${record ? ", nouveau record" : ""}</h2>
-    <p>${pluriel(justes, "capitale")} trouvée${justes > 1 ? "s" : ""}, dont ${meilleur} d'affilée.${record ? "" : ` Record : ${ancien}.`}</p></div>
-    ${rates.length ? `<ul class="liste" style="max-height:30dvh;overflow-y:auto">${rates.map((id) => `<li><b>${PAR_ID[id].capitale}</b><span>${PAR_ID[id].nom}</span></li>`).join("")}</ul>` : ""}
+    <p>${enDrapeaux() ? `${justes} ${justes > 1 ? "drapeaux trouvés" : "drapeau trouvé"}` : `${pluriel(justes, "capitale")} trouvée${justes > 1 ? "s" : ""}`}, dont ${meilleur} d'affilée.${record ? "" : ` Record : ${ancien}.`}</p></div>
+    ${rates.length ? `<ul class="liste" style="max-height:30dvh;overflow-y:auto">${rates.map((id) => `<li>${intitule(id)}</li>`).join("")}</ul>` : ""}
     <div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="chrono">Rejouer</button></div>`, { chrono: () => lancerChrono(t) });
 }
 
@@ -253,9 +305,12 @@ navigator.storage?.persist?.();
 let aJour = true;
 const appliquer = () => { if (!aJour && !partie && !history.state?.jeu) location.reload(); };
 if ("serviceWorker" in navigator && isSecureContext) {
-  const sw = navigator.serviceWorker, dejaInstalle = !!sw.controller;
-  sw.addEventListener("controllerchange", () => { if (dejaInstalle) { aJour = false; appliquer(); } });
-  sw.register("sw.js").then((r) => document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update().catch(() => {}); }));
+  const sw = navigator.serviceWorker;
+  let dejaInstalle = !!sw.controller; // la toute première installation ne recharge pas
+  sw.addEventListener("controllerchange", () => { if (dejaInstalle) { aJour = false; appliquer(); } dejaInstalle = true; });
+  const inscrire = () => sw.register("sw.js").then((r) => r.update()).catch(() => {}); // sans réseau : on retentera au retour
+  inscrire();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) inscrire(); });
   addEventListener("popstate", appliquer);
 }
 for (const c of Object.keys(CONTINENTS)) carte.precharger(c);

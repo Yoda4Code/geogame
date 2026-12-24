@@ -77,9 +77,11 @@ export function creerCarte(canvas) {
   }
   function epingle({ xy, genre, texte }) {
     const [x, y] = versEcran(xy);
-    if (genre === "capitale") {
+    if (genre) {
+      if (genre === "capitale") {
       ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fillStyle = "#0a3340"; ctx.fill();
       ctx.lineWidth = 2.5; ctx.strokeStyle = "#fff"; ctx.stroke();
+      }
       if (texte) {
         ctx.font = "750 18px Bricolage, sans-serif"; ctx.textAlign = "center";
         const l = ctx.measureText(texte).width / 2 + 8, tx = Math.max(l, Math.min(L - l, x));

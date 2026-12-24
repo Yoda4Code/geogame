@@ -1,5 +1,6 @@
 // Règles du jeu, sans affichage.
 import { PAYS, PAR_ID } from "./pays.js";
+import { JUMEAUX, AUTRES_NOMS, drapeauxProches } from "./drapeaux-infos.js";
 
 export const JOUR = 86400000;
 export const QUESTIONS_PAR_PARTIE = 10;
@@ -8,11 +9,13 @@ export const MIN_CHRONO = 4;
 export const NIVEAUX = ["gris", "bronze", "argent", "or"];
 const DELAIS = [0, 1, 3, 7]; // jours avant qu'un pays se ternisse
 
-export const nouvelEtat = () => ({ version: 1, pays: {}, records: {}, terrain: "europe" });
+export const nouvelEtat = () => migrer({ version: 1, pays: {}, records: {} });
 /** Reprend une ancienne sauvegarde (Europe seule, un seul record). */
 export function migrer(e) {
   if (!e.records) { e.records = e.record ? { europe: e.record } : {}; delete e.record; }
   e.terrain ??= "europe";
+  e.jeu ??= "capitales";
+  e.drapeaux ??= { pays: {}, records: {} }; // progression séparée
   return e;
 }
 export const fiche = (etat, id) => etat.pays[id] ?? { niveau: 0, serie: 0, echeance: 0 };
@@ -103,11 +106,34 @@ export function distanceTexte(a, b) {
   return l[b.length];
 }
 
+/** Quatre drapeaux ou noms à départager : d'abord les ressemblances, jamais deux drapeaux jumeaux. */
+export function propositionsDrapeau(id, alea = Math.random) {
+  const p = PAR_ID[id], choix = [p];
+  const ajouter = (liste, max) => { for (const q of melanger(liste, alea)) {
+    if (choix.length >= max) return;
+    if (!choix.includes(q) && !choix.some((c) => JUMEAUX[c.id] === q.id)) choix.push(q);
+  } };
+  ajouter(drapeauxProches(id).map((x) => PAR_ID[x]), 3);
+  ajouter(PAYS.filter((q) => q.zone === p.zone), 4);
+  ajouter(PAYS.filter((q) => q.continent === p.continent), 4);
+  return melanger(choix, alea);
+}
+
 /** "exact", "proche" (faute de frappe tolérée) ou "faux". */
-export function verifierTexte(id, saisie) {
+export const verifierTexte = (id, saisie) => verifier(id, saisie, (q) => [q.capitale, ...q.alias]);
+/** Nom du pays, avec ou sans article ; "jumeau" si le drapeau est presque le même. */
+export function verifierNom(id, saisie) {
+  const noms = (q) => [q.nom, ...(AUTRES_NOMS[q.id] ?? [])];
+  const essai = (x) => [saisie, saisie.trim().replace(/^(les|le|la|l['’])\s*/i, "")].map((s) => verifier(x, s, noms));
+  const r = essai(id);
+  if (r.includes("exact")) return "exact";
+  if (JUMEAUX[id] && essai(JUMEAUX[id]).some((v) => v !== "faux")) return "jumeau";
+  return r.includes("proche") ? "proche" : "faux";
+}
+function verifier(id, saisie, textes) {
   const s = normaliser(saisie), p = PAR_ID[id];
   if (!s) return "faux";
-  const formes = (q) => [q.capitale, ...q.alias].map(normaliser);
+  const formes = (q) => textes(q).map(normaliser);
   if (formes(p).includes(s)) return "exact";
   if (PAYS.some((q) => q.id !== id && formes(q).includes(s))) return "faux";
   const ok = formes(p).some((f) => distanceTexte(f, s) <= (f.length < 5 ? 0 : f.length < 8 ? 1 : 2));
