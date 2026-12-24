@@ -1,0 +1,14 @@
+{
+  "name": "geogame",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "carte": "node outils/construire-carte.js",
+    "jouer": "python3 -m http.server 8080 -d app"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "d3-geo": "^3.1.2"
+  }
+}
