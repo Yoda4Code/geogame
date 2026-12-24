@@ -51,6 +51,13 @@ export function choisirPays(etat, liste, historique, t, alea = Math.random) {
   const vus = new Set(historique.map((h) => h.id));
   const note = (p) => (terni(etat, p.id, t) ? -1 : fiche(etat, p.id).niveau) + alea() * 0.9;
   const neufs = liste.filter((p) => !vus.has(p.id));
+  // De temps en temps, un pays déjà en bronze ou en argent, pour varier les questions
+  const avances = neufs.filter((p) => { const f = fiche(etat, p.id).niveau; return f === 1 || f === 2; });
+  if (avances.length >= 3 && alea() < 0.4) {
+    const argent = avances.filter((p) => fiche(etat, p.id).niveau === 2);
+    const l = argent.length >= 3 && alea() < 0.6 ? argent : avances;
+    return l[Math.floor(alea() * l.length)];
+  }
   if (neufs.length) return neufs.map((p) => [note(p), p]).sort((a, b) => a[0] - b[0])[0][1];
   return [...liste].sort((a, b) => derniere(a.id) - derniere(b.id))[0];
 }
@@ -64,6 +71,15 @@ export function typeQuestion(etat, id, mode) {
 
 const melanger = (a, alea) => { a = [...a];
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(alea() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/** Pays d'une partie d'épingle : ceux déjà trouvés d'abord, puis d'autres pour compléter. */
+export function choixEpingle(etat, liste, alea = Math.random) {
+  const connu = (p) => fiche(etat, p.id).niveau > 0;
+  return [...melanger(liste.filter(connu), alea), ...melanger(liste.filter((p) => !connu(p)), alea)].slice(0, QUESTIONS_PAR_PARTIE);
+}
+/** 100 points tout près de la capitale, 0 au-delà d'un peu plus de trois fois la tolérance. */
+export const pointsEpingle = (km, tolerance) =>
+  Math.round(100 * Math.max(0, Math.min(1, 1 - (km - tolerance / 3) / (3 * tolerance))));
 
 /** Quatre propositions, prises d'abord dans la même zone. */
 export function propositions(id, alea = Math.random) {

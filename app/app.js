@@ -75,13 +75,15 @@ function ecranRegions() {
     <div class="regions">${TERRAINS.filter((r) => r.carte === t.carte).map((r) =>
       `<button class="region" data-a="choisir" data-id="${r.id}" aria-pressed="${r === t}"><span>${r.nom} <small>${r.pays.length} pays</small></span><span>${M.conquete(etat, r.pays)} %</span>
         <span class="cases">${cases(r.pays)}</span></button>`).join("")}</div>
-    <div class="deux">
-      <button class="bouton" data-a="chrono" ${connus < M.MIN_CHRONO ? "disabled" : ""}>Chrono<small>${connus < M.MIN_CHRONO ? `Dès ${M.MIN_CHRONO} pays trouvés` : record ? `Record : ${record}` : "60 secondes"}</small></button>
+    <div class="modes">
+      <button class="bouton" data-a="chrono" ${connus < M.MIN_CHRONO ? "disabled" : ""}>Chrono<small>${connus < M.MIN_CHRONO ? `Dès ${M.MIN_CHRONO} pays` : record ? `Record : ${record}` : "60 secondes"}</small></button>
+      <button class="bouton" data-a="epingle">Épingle<small>${etat.records[`epingle-${t.id}`] ? `Record : ${etat.records[`epingle-${t.id}`]}` : "Sans risque"}</small></button>
       <button class="bouton fort" data-a="jouer">Conquérir<small>10 questions</small></button>
     </div>`, {
     continent: (b) => choisir(b.dataset.id), // chaque continent a un terrain du même nom
     choisir: (b) => choisir(b.dataset.id),
     chrono: () => lancerChrono(t),
+    epingle: () => lancer("epingle", M.choixEpingle(etat, t.pays), t),
     jouer: () => lancer("conquete", t.pays, t),
   });
 }
@@ -89,7 +91,7 @@ function ecranRegions() {
 // Conquête et révision
 function lancer(mode, liste, t = terrain("monde")) {
   arreter();
-  partie = { mode, liste, terrain: t, historique: [], total: mode === "revision" ? liste.length : M.QUESTIONS_PAR_PARTIE,
+  partie = { mode, liste, terrain: t, score: 0, historique: [], total: mode !== "conquete" ? liste.length : M.QUESTIONS_PAR_PARTIE,
     depart: Object.fromEntries(liste.map((p) => [p.id, M.fiche(etat, p.id).niveau])) };
   question();
 }
@@ -106,8 +108,8 @@ const barre = () => `<div class="barre">${CROIX}<span class="etapes" role="img" 
 
 function question() {
   const { mode, liste, historique } = partie;
-  const p = mode === "revision" ? liste[historique.length] : M.choisirPays(etat, liste, historique, maintenant());
-  const type = M.typeQuestion(etat, p.id, mode);
+  const p = mode !== "conquete" ? liste[historique.length] : M.choisirPays(etat, liste, historique, maintenant());
+  const type = mode === "epingle" ? "placer" : M.typeQuestion(etat, p.id, mode);
   colorer();
   if (type === "choix") {
     const inverse = p.nom !== p.capitale && Math.random() < 0.35;
@@ -148,20 +150,36 @@ function marquer(b, bon) {
 }
 
 function corriger(p, juste, detail, xy) {
-  const { avant, apres } = M.repondre(etat, p.id, juste, partie.mode, maintenant());
-  partie.historique.push({ id: p.id, juste }); sauver();
+  const epingle = partie.mode === "epingle", { tolerance, contexte } = CONTINENTS[p.continent];
+  const points = epingle && xy ? M.pointsEpingle(carte.distance(p.id, xy), tolerance) : 0;
+  partie.score += points;
+  const n = M.fiche(etat, p.id).niveau; // l'épingle libre ne change pas les niveaux
+  const { avant, apres } = epingle ? { avant: n, apres: n } : M.repondre(etat, p.id, juste, partie.mode, maintenant());
+  partie.historique.push({ id: p.id, juste, points }); sauver();
   vibrer(juste ? 25 : [40, 60, 40]);
-  carte.montrer({ carte: p.continent, cible: p.id, marges: [80, 40, 56, 40], cadre: { pays: p.id, xy, contexte: CONTINENTS[p.continent].contexte },
+  carte.montrer({ carte: p.continent, cible: p.id, marges: [80, 40, 56, 40], cadre: { pays: p.id, xy, contexte },
     pointeurs: [...(xy ? [{ xy }] : []), { pays: p.id, genre: "capitale", texte: p.capitale }] });
   colorer();
   const nom = M.NIVEAUX[apres];
   const change = apres > avant ? `${p.nom} passe en ${nom}` : apres < avant ? (apres ? `${p.nom} redescend en ${nom}` : `${p.nom} est à reconquérir`)
     : apres ? `${p.nom} reste en ${nom}` : `${p.nom} reste à trouver`;
   const fini = partie.historique.length >= partie.total;
-  afficher(barre(), `<p class="verdict ${juste ? "juste" : "faux"}" role="status">${juste ? "Bien joué." : "Raté."} ${detail}</p>
+  afficher(barre(), `<p class="verdict ${juste ? "juste" : "faux"}" role="status">${epingle ? `${points} point${points > 1 ? "s" : ""}.` : juste ? "Bien joué." : "Raté."} ${detail}</p>
     <h2 class="serre">${p.capitale}${p.nom === p.capitale ? "" : `, ${p.nom}`}</h2>
-    <p>${p.anecdote}</p><p class="niveau ${nom}">${change}</p>
-    <button class="bouton fort" data-a="suite">${fini ? "Voir le bilan" : "Question suivante"}</button>`, { suite: fini ? bilan : question });
+    <p>${p.anecdote}</p>${epingle ? `<p><b>Score : ${partie.score}</b> sur ${partie.historique.length * 100}</p>` : `<p class="niveau ${nom}">${change}</p>`}
+    <button class="bouton fort" data-a="suite">${fini ? "Voir le bilan" : "Question suivante"}</button>`, { suite: !fini ? question : epingle ? bilanEpingle : bilan });
+}
+
+function bilanEpingle() {
+  const { historique, score, terrain: t } = partie, cle = `epingle-${t.id}`, ancien = etat.records[cle] ?? 0, record = score > ancien;
+  if (record) { etat.records[cle] = score; sauver(); vibrer([30, 50, 30, 50, 80]); }
+  carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES });
+  afficher(`<div class="barre">${CROIX}<span>Bilan</span></div>`, `
+    <div><h2>${score} points${record ? ", nouveau record" : ""}</h2><p>Sur ${historique.length * 100} possibles.${record ? "" : ` Record : ${ancien}.`}</p></div>
+    <ul class="liste" style="max-height:30dvh;overflow-y:auto">${[...historique].sort((a, b) => a.points - b.points).map((h) =>
+      `<li><span><b>${PAR_ID[h.id].capitale}</b> ${PAR_ID[h.id].nom === PAR_ID[h.id].capitale ? "" : PAR_ID[h.id].nom}</span><span>${h.points}</span></li>`).join("")}</ul>
+    <div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="rejouer">Rejouer</button></div>`, {
+    rejouer: () => lancer("epingle", M.choixEpingle(etat, t.pays), t) });
 }
 
 function bilan() {

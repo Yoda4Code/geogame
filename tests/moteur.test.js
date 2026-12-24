@@ -83,3 +83,18 @@ test("saisie : accents, alias, fautes", () => {
   assert.equal(v("JAM", "Kingstown"), "faux");
   assert.equal(v("EGY", "caire"), "exact");
 });
+test("épingle libre : points et pays connus d'abord", () => {
+  assert.equal(m.pointsEpingle(0, 300), 100); assert.equal(m.pointsEpingle(100, 300), 100);
+  assert.equal(m.pointsEpingle(1000, 300), 0); assert.equal(m.pointsEpingle(9000, 300), 0);
+  const e = m.nouvelEtat(), l = PAYS.filter((p) => p.continent === "afrique");
+  m.repondre(e, "MLI", true, "conquete", T);
+  const c = m.choixEpingle(e, l);
+  assert.equal(c[0].id, "MLI"); assert.equal(new Set(c).size, 10);
+});
+test("la conquête mélange les questions dès trois pays en argent", () => {
+  const e = m.nouvelEtat(), l = PAYS.filter((p) => p.continent === "afrique"), n = { choix: 0, ecrire: 0, placer: 0 };
+  for (const p of l.slice(0, 4)) e.pays[p.id] = { niveau: 2, serie: 0, echeance: 9e15 };
+  for (const p of l.slice(4, 8)) e.pays[p.id] = { niveau: 1, serie: 0, echeance: 9e15 };
+  for (let i = 0; i < 2000; i++) n[m.typeQuestion(e, m.choisirPays(e, l, [], T).id, "conquete")]++;
+  assert.ok(n.choix > 1000 && n.ecrire > 80 && n.placer > 300, JSON.stringify(n));
+});

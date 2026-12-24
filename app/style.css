@@ -46,6 +46,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid #1f8fb0; outline-
 .bouton:active:not(:disabled) { transform: scale(.98); }
 .bouton:disabled { background: none; box-shadow: inset 0 0 0 2px var(--papier2); color: #4d717b; }
 .bouton small { display: block; font-size: 14px; font-weight: 500; line-height: 1.25; }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.modes .bouton { padding-inline: 4px; }
 .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pile > * + * { margin-top: 14px; }
 .pile > * + .serre { margin-top: 4px; }
