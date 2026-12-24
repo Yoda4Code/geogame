@@ -163,3 +163,33 @@ test("trajets : reconnaître et suggérer", () => {
   assert.equal(Tj.reconnaitre("l'allemagne"), "DEU"); assert.equal(Tj.reconnaitre("Alemagne"), "DEU"); assert.equal(Tj.reconnaitre("Atlantide"), null);
   assert.ok(Tj.suggerer("cor").includes("PRK")); assert.ok(Tj.suggerer("sud").includes("SDS") || Tj.suggerer("sud").includes("ZAF")); assert.deepEqual(Tj.suggerer("f"), []);
 });
+
+const Df = await import("../app/defis.js");
+const DEFIS = {
+  q: { genre: "q", jeu: "capitales", terrain: "europe", resultat: [1, 725], pseudo: "Zoé & <b>", questions: [{ code: 1, id: "FRA", choix: ["ITA", "FRA", "ESP", "DEU"] }, { code: 2, id: "ESP" }, { code: 3, id: "ITA" }] },
+  e: { genre: "e", jeu: "capitales", terrain: "afrique", resultat: [120], pseudo: "", questions: [{ code: 3, id: "MLI" }, { code: 3, id: "TCD" }] },
+  c: { genre: "c", jeu: "drapeaux", terrain: "monde", resultat: [270], pseudo: "Yo", graine: 4294967295, pays: PAYS.filter((_, i) => i % 5 === 0) },
+  t: { genre: "t", jeu: "trajets", terrain: "monde", resultat: [8, 1], pseudo: "Yo", depart: "PRT", arrivee: "VNM", fermes: [] },
+};
+test("défis : aller-retour par le lien", () => {
+  for (const [g, d] of Object.entries(DEFIS)) {
+    const lien = Df.encoder(d), r = Df.decoder(lien);
+    assert.match(lien, /^[\w.~-]+$/); assert.ok(lien.length < 400); assert.ok(r, g);
+    for (const k of Object.keys(d)) assert.deepEqual(r[k], d[k], `${g}.${k}`);
+  }
+  assert.equal(Df.decoder(Df.encoder(DEFIS.t)).min, 7);
+});
+test("défis : liens trafiqués refusés, sans plantage", () => {
+  const ok = Df.encoder(DEFIS.q);
+  for (const x of ["", "x", ok.slice(0, -20), ok.replace("1.q", "2.q"), ok.replace("FRA", "XXX"), ok.replace("europe", "constructor"), ok + ".x", "1.q.c.europe.3FRA.5-1._",
+    "1.e.c.europe.FRAFRA.1._", "1.e.d.europe.FRAESP.1._", "1.t.t.monde.FRAESP0.1-0._", "1.t.t.monde.FRAAUS0.5-0._", "1.t.t.monde.PRTVNM0.3-0._", "1.c.c.europe.zz~AA.1._", "1.q.c.europe.3FRA.1-1.%%%", "1.__proto__.c.europe.3FRA.1-1._"])
+    assert.equal(Df.decoder(x), null, x);
+  for (let i = 0; i < 3000; i++) { const s = [...ok]; s[Math.floor(Math.random() * s.length)] = String.fromCharCode(33 + Math.floor(Math.random() * 90)); Df.decoder(s.join("")); }
+  assert.equal(Df.nettoyerPseudo("  a\u202e\n b" + "é".repeat(40)).length, 20);
+  assert.equal(Df.echapper('<img onerror="x">').includes("<"), false);
+});
+test("défis : qui gagne", () => {
+  assert.ok(Df.comparer("q", [9, 900], [8, 100]) > 0); assert.ok(Df.comparer("q", [9, 900], [9, 800]) < 0);
+  assert.ok(Df.comparer("t", [7, 1], [8, 0]) > 0); assert.ok(Df.comparer("t", [7, 1], [7, 0]) < 0); assert.equal(Df.comparer("c", [70], [70]), 0);
+  const a = Df.hasard(42), b = Df.hasard(42); for (let i = 0; i < 50; i++) assert.equal(a(), b());
+});

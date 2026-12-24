@@ -70,6 +70,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #1f8fb0; outline-
 .proches .drapeau { width: 60px; margin-bottom: 4px; }
 .ligne { display: flex; align-items: center; gap: 10px; } .ligne .drapeau { width: 36px; border-radius: 2px; }
 .etapes-installation { padding-left: 1.3em; } .etapes-installation li + li { margin-top: 8px; } .etapes-installation li::marker { font-weight: 800; }
+.duel { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 14px; border-radius: 14px; background: #fff; font-weight: 650; }
+.duel b { grid-column: 1 / -1; font-size: 20px; } .duel.gagne { background: var(--or); } .duel span { overflow-wrap: anywhere; }
+.bilan-defi { font-size: 21px; font-weight: 750; } .champ { display: block; font-weight: 650; } .champ input { margin-top: 6px; }
 .titre-trajet { font-size: 23px; }
 .ferme { color: var(--faux); font-weight: 650; }
 .fil { overflow-x: auto; white-space: nowrap; scrollbar-width: none; } .fil b { font-weight: 650; }
@@ -118,7 +121,10 @@ input { font: 700 22px Bricolage, sans-serif; color: var(--encre); width: 100%; 
 }
 @media (max-height: 520px) {
   /* clavier ouvert */
-  .pile > * + * { margin-top: 6px; } #panneau { padding: 10px 16px; } .titre-trajet { font-size: 19px; }
+  .pile > * + * { margin-top: 6px; } #panneau { padding: 10px 16px; } .duel { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 14px; border-radius: 14px; background: #fff; font-weight: 650; }
+.duel b { grid-column: 1 / -1; font-size: 20px; } .duel.gagne { background: var(--or); } .duel span { overflow-wrap: anywhere; }
+.bilan-defi { font-size: 21px; font-weight: 750; } .champ { display: block; font-weight: 650; } .champ input { margin-top: 6px; }
+.titre-trajet { font-size: 19px; }
   .ferme { display: none; } #scene::after { height: 46px; } #haut { padding-top: 8px; }
   .saisie input { height: 48px; } .petits .bouton { min-height: 40px; }
 }

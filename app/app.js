@@ -1,6 +1,7 @@
 import { PAYS, PAR_ID, CONTINENTS, TERRAINS, terrain } from "./pays.js";
 import { creerCarte } from "./carte.js";
 import * as M from "./moteur.js";
+import * as D from "./defis.js";
 import { creerTrajets } from "./ecran-trajets.js";
 import DRAPEAUX from "./drapeaux.js";
 import { ANECDOTES, drapeauxProches, JUMEAUX } from "./drapeaux-infos.js";
@@ -62,7 +63,11 @@ Object.assign(ACTIONS, {
     if (!installation) return aller(ecranInstaller);
     const i = installation; installation = null; await i.prompt(); ecranAccueil(); },
 });
-const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, selecteur, croix: CROIX, bas: boutonInstaller,
+const boutonsFin = (defi, action, texte) => defi
+  ? `<div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="defier">Renvoyer le défi</button></div>`
+  : `<button class="bouton" data-a="defier">Défier un pote</button><div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="${action}">${texte}</button></div>`;
+const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, selecteur, croix: CROIX, bas: boutonInstaller, duel, boutonsFin, ecranEnvoi,
+  partager: (texte, b) => partager(`${texte}\n${adresse()}#jour`, b),
   debuter: () => { arreter(); partie = { mode: "trajet" }; } });
 
 /** Marche à suivre quand le navigateur ne propose pas l'installation lui-même. */
@@ -131,9 +136,9 @@ function ecranRegions() {
 }
 
 // Conquête et révision
-function lancer(mode, liste, t = terrain("monde")) {
+function lancer(mode, liste, t = terrain("monde"), defi = null) {
   arreter();
-  partie = { mode, liste, terrain: t, score: 0, historique: [], total: mode !== "conquete" ? liste.length : M.QUESTIONS_PAR_PARTIE,
+  partie = { mode, liste, terrain: t, defi, score: 0, temps: 0, posees: [], historique: [], total: mode !== "conquete" ? liste.length : M.QUESTIONS_PAR_PARTIE,
     depart: Object.fromEntries(liste.map((p) => [p.id, M.fiche(J(), p.id).niveau])) };
   question();
 }
@@ -148,16 +153,28 @@ const barre = () => `<div class="barre">${CROIX}<span class="etapes" role="img" 
   Array.from({ length: partie.total }, (_, i) => { const h = partie.historique[i];
     return `<i class="${h ? (h.juste ? "juste" : "faux") : i === partie.historique.length ? "ici" : ""}"></i>`; }).join("")}</span></div>`;
 
+/** Question complète, pour pouvoir la reposer à l'identique dans un défi.
+ *  Capitales : 0 choix, 1 choix inversé, 2 écrire, 3 placer. Drapeaux : 0 nommer, 1 trouver, 2 écrire. */
+function poser(p, type) {
+  if (enDrapeaux()) return type === "placer" ? { code: 2, id: p.id } : { code: type === "ecrire" ? 1 : 0, id: p.id, choix: ids(M.propositionsDrapeau(p.id)) };
+  if (type !== "choix") return { code: type === "ecrire" ? 2 : 3, id: p.id };
+  return { code: p.nom !== p.capitale && Math.random() < 0.35 ? 1 : 0, id: p.id, choix: ids(M.propositions(p.id)) };
+}
+function arreterTemps() { if (partie?.t0 != null) { partie.temps += performance.now() - partie.t0; partie.t0 = null; } }
+
 function question() {
   const { mode, liste, historique } = partie;
-  const p = mode !== "conquete" ? liste[historique.length] : M.choisirPays(J(), liste, historique, maintenant());
-  const type = mode === "epingle" ? "placer" : M.typeQuestion(J(), p.id, mode);
+  const imposee = partie.defi?.questions[historique.length];
+  const p = imposee ? PAR_ID[imposee.id] : mode !== "conquete" ? liste[historique.length] : M.choisirPays(J(), liste, historique, maintenant());
+  const q = imposee ?? poser(p, mode === "epingle" ? "placer" : M.typeQuestion(J(), p.id, mode));
+  partie.posees.push(q); partie.t0 = performance.now();
   colorer();
-  if (enDrapeaux()) return questionDrapeau(p, type);
+  if (enDrapeaux()) return questionDrapeau(p, q);
+  const type = ["choix", "choix", "ecrire", "placer"][q.code];
   if (type === "choix") {
-    const inverse = p.nom !== p.capitale && Math.random() < 0.35;
+    const inverse = q.code === 1;
     carte.montrer({ ...scene(p, inverse), cible: inverse ? null : p.id });
-    afficher(barre(), blocChoix(p, inverse), { repondre: (b) => {
+    afficher(barre(), blocChoix(p, inverse, q.choix), { repondre: (b) => {
       const id = b.dataset.id, juste = id === p.id; marquer(b, p.id);
       partie.attente = setTimeout(() => corriger(p, juste, juste ? "" : `Tu as choisi ${inverse ? PAR_ID[id].nom : PAR_ID[id].capitale}.`), 550);
     } });
@@ -180,23 +197,23 @@ function question() {
 }
 
 // Bronze : nommer le drapeau parmi 4. Argent : retrouver le drapeau parmi 4. Or : écrire le pays.
-function questionDrapeau(p, type) {
-  const trouver = type === "ecrire";
+function questionDrapeau(p, q) {
+  const trouver = q.code === 1;
   carte.montrer({ ...scene(p, !trouver), cible: trouver ? p.id : null });
-  if (type === "placer") {
+  if (q.code === 2) {
     ecrire(p, `<div><p class="consigne">À quel pays est ce drapeau ?</p></div>${drapeau(p.id, "grand")}`, "Pays", (s) => {
       const v = M.verifierNom(p.id, s);
       return [v !== "faux", v === "jumeau" ? `${PAR_ID[JUMEAUX[p.id]].nom} a presque le même drapeau : on l'accepte.` : v === "proche" ? `L'orthographe exacte est ${p.nom}.` : ""];
     });
     return;
   }
-  afficher(barre(), blocDrapeau(p, trouver), { repondre: (b) => {
+  afficher(barre(), blocDrapeau(p, trouver, q.choix), { repondre: (b) => {
     const id = b.dataset.id, juste = id === p.id; marquer(b, p.id);
     partie.attente = setTimeout(() => corriger(p, juste, juste ? "" : trouver ? `Tu as choisi le drapeau d'un autre pays : ${PAR_ID[id].nom}.` : `Tu as choisi ${PAR_ID[id].nom}.`), 550);
   } });
 }
-const blocDrapeau = (p, trouver) => {
-  const l = M.propositionsDrapeau(p.id);
+const blocDrapeau = (p, trouver, choix) => {
+  const l = choix.map((id) => PAR_ID[id]);
   return trouver
     ? `<div><p class="consigne">Quel est son drapeau ?</p><h2>${p.nom}</h2></div>
       <div class="choix images">${l.map((q, i) => `<button data-a="repondre" data-id="${q.id}" aria-label="Drapeau ${i + 1}">${drapeau(q.id)}</button>`).join("")}</div>`
@@ -217,19 +234,21 @@ function ecrire(p, titre, label, verifier) {
     corriger(p, juste, juste ? detail : `Tu as écrit « ${span.innerHTML} ».`); };
 }
 
-const blocChoix = (p, inverse) => `<div><p class="consigne">${inverse ? "C'est la capitale de quel pays ?" : "Quelle est sa capitale ?"}</p><h2>${inverse ? p.capitale : p.nom}</h2></div>
-  <div class="choix">${M.propositions(p.id).map((q) => `<button data-a="repondre" data-id="${q.id}">${inverse ? q.nom : q.capitale}</button>`).join("")}</div>`;
+const blocChoix = (p, inverse, choix) => `<div><p class="consigne">${inverse ? "C'est la capitale de quel pays ?" : "Quelle est sa capitale ?"}</p><h2>${inverse ? p.capitale : p.nom}</h2></div>
+  <div class="choix">${choix.map((id) => PAR_ID[id]).map((q) => `<button data-a="repondre" data-id="${q.id}">${inverse ? q.nom : q.capitale}</button>`).join("")}</div>`;
 function marquer(b, bon) {
+  arreterTemps();
   for (const x of document.querySelectorAll(".choix button")) { x.disabled = true; if (x.dataset.id === bon) x.classList.add("juste"); }
   if (b.dataset.id !== bon) b.classList.add("faux");
 }
 
 function corriger(p, juste, detail, xy) {
-  const epingle = partie.mode === "epingle", { tolerance, contexte } = CONTINENTS[p.continent];
+  arreterTemps();
+  const epingle = partie.mode === "epingle", libre = epingle || partie.defi, { tolerance, contexte } = CONTINENTS[p.continent];
   const points = epingle && xy ? M.pointsEpingle(carte.distance(p.id, xy), tolerance) : 0;
   partie.score += points;
-  const n = M.fiche(J(), p.id).niveau; // l'épingle libre ne change pas les niveaux
-  const { avant, apres } = epingle ? { avant: n, apres: n } : M.repondre(J(), p.id, juste, partie.mode, maintenant());
+  const n = M.fiche(J(), p.id).niveau; // ni l'épingle libre ni les défis ne changent les niveaux
+  const { avant, apres } = libre ? { avant: n, apres: n } : M.repondre(J(), p.id, juste, partie.mode, maintenant());
   partie.historique.push({ id: p.id, juste, points }); sauver();
   vibrer(juste ? 25 : [40, 60, 40]);
   carte.montrer({ carte: p.continent, cible: p.id, marges: [80, 40, 56, 40], cadre: { pays: p.id, xy, contexte },
@@ -241,7 +260,7 @@ function corriger(p, juste, detail, xy) {
   const fini = partie.historique.length >= partie.total;
   afficher(barre(), `<p class="verdict ${juste ? "juste" : "faux"}" role="status">${epingle ? `${points} point${points > 1 ? "s" : ""}.` : juste ? "Bien joué." : "Raté."} ${detail}</p>
     ${enDrapeaux() ? ficheDrapeau(p) : `<h2 class="serre">${p.capitale}${p.nom === p.capitale ? "" : `, ${p.nom}`}</h2>
-    <p>${p.anecdote}</p>`}${epingle ? `<p><b>Score : ${partie.score}</b> sur ${partie.historique.length * 100}</p>` : `<p class="niveau ${nom}">${change}</p>`}
+    <p>${p.anecdote}</p>`}${epingle ? `<p><b>Score : ${partie.score}</b> sur ${partie.historique.length * 100}</p>` : libre ? "" : `<p class="niveau ${nom}">${change}</p>`}
     <button class="bouton fort" data-a="suite">${fini ? "Voir le bilan" : "Question suivante"}</button>`, { suite: !fini ? question : epingle ? bilanEpingle : bilan });
 }
 
@@ -253,23 +272,90 @@ function ficheDrapeau(p) {
 }
 
 function bilanEpingle() {
-  const { historique, score, terrain: t } = partie, cle = `epingle-${t.id}`, ancien = J().records[cle] ?? 0, record = score > ancien;
+  const { historique, score, terrain: t, defi } = partie, cle = `epingle-${t.id}`, ancien = J().records[cle] ?? 0, record = score > ancien;
   if (record) { J().records[cle] = score; sauver(); vibrer([30, 50, 30, 50, 80]); }
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES });
   afficher(`<div class="barre">${CROIX}<span>Bilan</span></div>`, `
     <div><h2>${score} points${record ? ", nouveau record" : ""}</h2><p>Sur ${historique.length * 100} possibles.${record ? "" : ` Record : ${ancien}.`}</p></div>
-    <ul class="liste" style="max-height:30dvh;overflow-y:auto">${[...historique].sort((a, b) => a.points - b.points).map((h) =>
+    ${duel(defi, [score])}
+    <ul class="liste" style="max-height:26dvh;overflow-y:auto">${[...historique].sort((a, b) => a.points - b.points).map((h) =>
       `<li><span><b>${PAR_ID[h.id].capitale}</b> ${PAR_ID[h.id].nom === PAR_ID[h.id].capitale ? "" : PAR_ID[h.id].nom}</span><span>${h.points}</span></li>`).join("")}</ul>
-    <div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="rejouer">Rejouer</button></div>`, {
+    ${boutonsFin(defi, "rejouer", "Rejouer")}`, {
+    defier: () => ecranEnvoi({ genre: "e", jeu: etat.jeu, terrain: t.id, questions: partie.posees, resultat: [score] }),
     rejouer: () => lancer("epingle", M.choixEpingle(J(), t.pays), t) });
 }
+
+/** Résultat face à l'adversaire, à la fin d'un défi. */
+function duel(defi, moi) {
+  if (!defi) return "";
+  const c = D.comparer(defi.genre, moi, defi.resultat), lui = D.echapper(defi.pseudo || "Ton pote");
+  return `<div class="duel ${c > 0 ? "gagne" : ""}"><b>${c > 0 ? "Défi gagné !" : c < 0 ? `${lui} garde l'avantage.` : "Égalité parfaite !"}</b>
+    <span>Toi</span><span>${D.dire(defi, moi)}</span><span>${lui}</span><span>${D.dire(defi, defi.resultat)}</span></div>`;
+}
+
+const adresse = () => location.origin + location.pathname.replace(/index\.html$/, "");
+async function copier(texte, b) {
+  try { await navigator.clipboard.writeText(texte); b.textContent = "Copié"; } catch { b.textContent = "Copie impossible"; }
+}
+/** Ouvre le partage du téléphone, ou copie si ce n'est pas possible. */
+async function partager(texte, b) {
+  if (!navigator.share) return copier(texte, b);
+  try { await navigator.share({ text: texte }); } catch (e) { if (e.name !== "AbortError") copier(texte, b); }
+}
+
+function ecranEnvoi(d) {
+  arreter();
+  afficher(`<div class="barre">${CROIX}<span>Défier un pote</span></div>`, `
+    <div><p class="consigne">${D.titre(d)}</p><h2>À battre : ${D.dire(d, d.resultat)}</h2></div>
+    <p>Ton pote jouera exactement la même partie. Le lien contient ton score et ton prénom, rien d'autre sur toi.</p>
+    <label class="champ">Ton prénom ou pseudo<input maxlength="20" autocomplete="given-name" enterkeyhint="done"></label>
+    <div class="deux"><button class="bouton" data-a="copier">Copier le lien</button><button class="bouton fort" data-a="envoyer">Envoyer</button></div>`, {
+    copier: (b) => copier(message(), b), envoyer: (b) => partager(message(), b) });
+  const champ = $("input"); champ.value = etat.pseudo ?? "";
+  const message = () => {
+    d.pseudo = etat.pseudo = D.nettoyerPseudo(champ.value); sauver();
+    return `Je te défie à Cap sur ${D.nomJeu(d)} ! ${D.titre(d)}. À battre : ${D.dire(d, d.resultat)}.\n${adresse()}#defi=${D.encoder(d)}`;
+  };
+}
+
+function ecranDefi(d) {
+  arreter(); etat.jeu = d.jeu; sauver();
+  const lui = D.echapper(d.pseudo || "Un pote"), t = terrain(d.terrain);
+  if (d.genre === "t") carte.montrer({ carte: "monde", cadre: ids(PAYS), marges: MARGES });
+  else { colorer(); carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES }); }
+  const regle = { q: "Les mêmes questions, dans le même ordre. En cas d'égalité, le plus rapide gagne.", e: "Les mêmes capitales à placer sur la carte.",
+    c: "Le même chrono de 60 secondes, avec les mêmes questions.", t: "Le même départ et la même arrivée. Le trajet le plus court gagne." }[d.genre];
+  afficher(`<div class="barre">${CROIX}<span>Défi sur ${D.nomJeu(d)}</span></div>`, `
+    <div><h2>${lui} te défie !</h2><p>${D.titre(d)}</p></div>
+    <p class="bilan-defi">À battre : ${D.dire(d, d.resultat)}</p><p class="consigne">${regle}</p>
+    <button class="bouton fort" data-a="relever">Relever le défi</button>`, { relever: () => {
+    if (d.genre === "t") trajets.defi(d);
+    else if (d.genre === "c") lancerChrono(t, d);
+    else lancer(d.genre === "e" ? "epingle" : "defi", d.questions.map((q) => PAR_ID[q.id]), t, d);
+  } });
+}
+
+/** Ouvre un lien #defi=… ou #jour, puis nettoie l'adresse. */
+function lireLien() {
+  const h = location.hash;
+  if (!h) return;
+  history.replaceState(history.state, "", location.pathname + location.search);
+  if (h === "#jour") { etat.jeu = "trajets"; sauver(); return ecranAccueil(); }
+  if (!h.startsWith("#defi=")) return;
+  const d = D.decoder(h.slice(6));
+  if (d) return aller(() => ecranDefi(d));
+  aller(() => afficher(`<div class="barre">${CROIX}<span>Défi</span></div>`, `<h2>Ce lien de défi ne marche pas</h2>
+    <p>Il a peut-être été coupé en route. Demande à ton pote de le renvoyer, ou relance Cap pour avoir la dernière version.</p>
+    <button class="bouton fort" data-a="accueil">Accueil</button>`));
+}
+addEventListener("hashchange", lireLien);
 
 const intitule = (id) => enDrapeaux() ? `<span class="ligne">${drapeau(id)}<b>${PAR_ID[id].nom}</b></span>`
   : `<span><b>${PAR_ID[id].capitale}</b> ${PAR_ID[id].nom === PAR_ID[id].capitale ? "" : PAR_ID[id].nom}</span>`;
 
 function bilan() {
-  const { historique, liste, depart, mode } = partie, justes = historique.filter((h) => h.juste).length;
-  const t = partie.terrain;
+  const { historique, liste, depart, mode, defi } = partie, justes = historique.filter((h) => h.juste).length;
+  const t = partie.terrain, resultat = [justes, Math.round(partie.temps / 100)];
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES }); colorer();
   const vus = [...new Set(historique.map((h) => h.id))];
   const rates = new Set(historique.filter((h) => !h.juste).map((h) => h.id));
@@ -277,16 +363,19 @@ function bilan() {
   vus.sort((a, b) => rates.has(b) - rates.has(a));
   afficher(`<div class="barre">${CROIX}<span>Bilan</span></div>`, `
     <div><h2>${pluriel(justes, "bonne réponse").replace("bonne réponses", "bonnes réponses")} sur ${historique.length}</h2>
-    <p>${gain ? `${gain} pays ${gain > 1 ? "ont" : "a"} gagné du terrain.` : mode === "revision" ? "Les pays réussis ont retrouvé leur éclat." : "Aucun pays gagné cette fois."}${rates.size ? ` ${enDrapeaux() ? "Les drapeaux ratés" : "Les capitales ratées"} sont en tête de liste.` : ""}</p></div>
-    <ul class="liste" style="max-height:30dvh;overflow-y:auto">${vus.map((id) => `<li>${intitule(id)}<span class="niveau ${M.NIVEAUX[M.fiche(J(), id).niveau]}">${rates.has(id) ? "à revoir" : medaille(M.fiche(J(), id).niveau)}</span></li>`).join("")}</ul>
-    <div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="${mode === "revision" ? "regions" : "rejouer"}">${mode === "revision" ? "Conquérir" : "Rejouer"}</button></div>`, {
+    ${defi ? "" : `<p>${gain ? `${gain} pays ${gain > 1 ? "ont" : "a"} gagné du terrain.` : mode === "revision" ? "Les pays réussis ont retrouvé leur éclat." : "Aucun pays gagné cette fois."}${rates.size ? ` ${enDrapeaux() ? "Les drapeaux ratés" : "Les capitales ratées"} sont en tête de liste.` : ""}</p>`}</div>
+    ${duel(defi, resultat)}
+    <ul class="liste" style="max-height:26dvh;overflow-y:auto">${vus.map((id) => `<li>${intitule(id)}<span class="${defi ? "" : `niveau ${M.NIVEAUX[M.fiche(J(), id).niveau]}`}">${rates.has(id) ? "à revoir" : defi ? "" : medaille(M.fiche(J(), id).niveau)}</span></li>`).join("")}</ul>
+    ${mode === "revision" ? `<div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="regions">Conquérir</button></div>` : boutonsFin(defi, "rejouer", "Rejouer")}`, {
+    defier: () => ecranEnvoi({ genre: "q", jeu: etat.jeu, terrain: t.id, questions: partie.posees, resultat }),
     rejouer: () => lancer("conquete", liste, t) });
 }
 
 // Chrono
-function lancerChrono(t) {
+function lancerChrono(t, defi = null) {
   arreter();
-  partie = { mode: "chrono", terrain: t, score: 0, combo: 0, meilleur: 0, justes: 0, rates: [], fin: performance.now() + M.DUREE_CHRONO * 1000, dernier: null };
+  const graine = defi?.graine ?? Math.floor(Math.random() * 2 ** 32);
+  partie = { mode: "chrono", terrain: t, defi, graine, alea: D.hasard(graine), pool: defi?.pays ?? M.decouverts(J(), t.pays), score: 0, combo: 0, meilleur: 0, justes: 0, rates: [], fin: performance.now() + M.DUREE_CHRONO * 1000, dernier: null };
   colorer();
   haut.innerHTML = `<div class="barre">${CROIX}<span class="temps"><i></i></span><span class="score">0</span></div><p class="combo"></p>`;
   $(".fermer").onclick = ACTIONS.quitter;
@@ -301,11 +390,11 @@ function lancerChrono(t) {
   minuterie = requestAnimationFrame(tic);
 }
 function questionChrono() {
-  const t = partie.terrain, connus = M.decouverts(J(), t.pays), l = connus.filter((p) => p.id !== partie.dernier && (enDrapeaux() || p.nom !== p.capitale));
-  const p = l[Math.floor(Math.random() * l.length)] ?? connus[0]; partie.dernier = p.id;
-  const inverse = Math.random() < 0.4, cacher = enDrapeaux() ? !inverse : inverse;
+  const t = partie.terrain, { alea, pool: connus } = partie, l = connus.filter((p) => p.id !== partie.dernier && (enDrapeaux() || p.nom !== p.capitale));
+  const p = l[Math.floor(alea() * l.length)] ?? connus[0]; partie.dernier = p.id;
+  const inverse = alea() < 0.4, cacher = enDrapeaux() ? !inverse : inverse;
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: [96, 10, 36, 10], cible: cacher ? null : p.id });
-  panneau.innerHTML = `<div class="pile">${enDrapeaux() ? blocDrapeau(p, inverse) : blocChoix(p, inverse)}</div>`;
+  panneau.innerHTML = `<div class="pile">${enDrapeaux() ? blocDrapeau(p, inverse, ids(M.propositionsDrapeau(p.id, alea))) : blocChoix(p, inverse, ids(M.propositions(p.id, alea)))}</div>`;
   for (const b of document.querySelectorAll(".choix button")) b.onclick = () => {
     const juste = b.dataset.id === p.id; marquer(b, p.id);
     if (juste) { partie.combo++; partie.justes++; partie.score += M.pointsCombo(partie.combo); partie.meilleur = Math.max(partie.meilleur, partie.combo); vibrer(15); }
@@ -317,20 +406,23 @@ function questionChrono() {
 }
 function finChrono() {
   clearTimeout(partie.attente);
-  const { score, justes, meilleur, terrain: t } = partie, ancien = J().records[t.id] ?? 0, rates = [...new Set(partie.rates)], record = score > ancien;
+  const { score, justes, meilleur, terrain: t, defi, graine, pool } = partie, ancien = J().records[t.id] ?? 0, rates = [...new Set(partie.rates)], record = score > ancien;
   if (record) { J().records[t.id] = score; sauver(); vibrer([30, 50, 30, 50, 80]); }
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES });
   afficher(`<div class="barre">${CROIX}<span>Temps écoulé</span></div>`, `
     <div><h2>${score} points${record ? ", nouveau record" : ""}</h2>
     <p>${enDrapeaux() ? `${justes} ${justes > 1 ? "drapeaux trouvés" : "drapeau trouvé"}` : `${pluriel(justes, "capitale")} trouvée${justes > 1 ? "s" : ""}`}, dont ${meilleur} d'affilée.${record ? "" : ` Record : ${ancien}.`}</p></div>
-    ${rates.length ? `<ul class="liste" style="max-height:30dvh;overflow-y:auto">${rates.map((id) => `<li>${intitule(id)}</li>`).join("")}</ul>` : ""}
-    <div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="chrono">Rejouer</button></div>`, { chrono: () => lancerChrono(t) });
+    ${duel(defi, [score])}
+    ${rates.length ? `<ul class="liste" style="max-height:26dvh;overflow-y:auto">${rates.map((id) => `<li>${intitule(id)}</li>`).join("")}</ul>` : ""}
+    ${boutonsFin(defi, "chrono", "Rejouer")}`, {
+    defier: () => ecranEnvoi({ genre: "c", jeu: etat.jeu, terrain: t.id, graine, pays: pool, resultat: [score] }), chrono: () => lancerChrono(t) });
 }
 
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installation = e; if (!partie && !history.state?.jeu) ecranAccueil(); });
 addEventListener("appinstalled", () => { installation = null; if (!partie && !history.state?.jeu) ecranAccueil(); });
 if (history.state?.jeu) history.replaceState(null, "");
 ecranAccueil();
+lireLien();
 document.fonts?.ready.then(() => carte.redessiner());
 navigator.storage?.persist?.();
 

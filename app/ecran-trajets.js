@@ -2,7 +2,7 @@
 import { PAR_ID, PAYS } from "./pays.js";
 import * as T from "./trajets.js";
 
-export function creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, debuter, croix, selecteur, bas }) {
+export function creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, debuter, croix, selecteur, bas, duel, boutonsFin, ecranEnvoi, partager }) {
   const $ = (s) => document.querySelector(s);
   const nom = (id) => PAR_ID[id].nom;
   const frontieres = (n) => `${n} frontière${n > 1 ? "s" : ""}`;
@@ -95,7 +95,7 @@ export function creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, deb
   }
 
   function finir(n) {
-    const { chemin, depart, arrivee, fermes, min, nb, indices, niveau, jour } = partie, pas = chemin.length - 1;
+    const { chemin, depart, arrivee, fermes, min, nb, indices, niveau, jour, defi } = partie, pas = chemin.length - 1;
     T.terminer(etat.chemins, partie, n); sauver();
     if (n) vibrer([30, 50, 30, 50, 80]);
     const ideal = T.plusCourt(depart, arrivee, fermes), parfait = n && pas === min;
@@ -107,12 +107,17 @@ export function creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, deb
       ${n ? dessinEtoiles(n) : ""}
       <h2>${n ? (parfait ? `Trajet parfait en ${frontieres(pas)}` : `Arrivé en ${frontieres(pas)}`) : "Voici un chemin possible"}</h2>
       ${n ? `<p>${liste(chemin)}</p>` : ""}
+      ${n ? duel(defi, [pas, indices]) : ""}
       ${indices && n ? `<p class="consigne">${indices} indice${indices > 1 ? "s" : ""} utilisé${indices > 1 ? "s" : ""}.</p>` : ""}
       ${parfait ? (nb > 1 ? `<p class="consigne">Il existe ${nb} trajets aussi courts.</p>` : `<p class="consigne">C'est le seul trajet aussi court.</p>`)
         : `<div><p class="consigne">Le plus court : ${frontieres(min)}${n && ideal.some((id) => !chemin.includes(id)) ? " (en argent sur la carte)" : ""}</p><p>${liste(ideal)}</p></div>`}
-      <div class="deux"><button class="bouton" data-a="accueil">Accueil</button>${jour ? `<button class="bouton fort" data-a="autre">Jouer un voyage</button>` : `<button class="bouton fort" data-a="autre">Autre trajet</button>`}</div>`, {
+      ${!n ? `<div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="autre">Autre trajet</button></div>`
+        : jour ? `<button class="bouton fort" data-a="partager">Partager mon résultat</button><div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton" data-a="autre">Autre trajet</button></div>`
+          : boutonsFin(defi, "autre", "Autre trajet")}`, {
+      partager: (b) => partager(`Cap, trajet du jour du ${jour.split("-").reverse().slice(0, 2).join("/")} : ${"⭐".repeat(n)} en ${frontieres(pas)} (minimum ${min}). Et toi ?`, b),
+      defier: () => ecranEnvoi({ genre: "t", jeu: "trajets", terrain: "monde", depart, arrivee, fermes, resultat: [pas, indices] }),
       autre: () => lancer(T.tirer(niveau)) });
   }
   addEventListener("resize", () => { if (partie && $(".compte")) montrer(); });
-  return { accueil };
+  return { accueil, defi: (d) => lancer({ niveau: d.niveau, depart: d.depart, arrivee: d.arrivee, fermes: d.fermes, min: d.min, nb: d.nb, defi: d }) };
 }
