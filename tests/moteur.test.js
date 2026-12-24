@@ -7,8 +7,9 @@ const T = 1e12;
 
 test("données : 46 pays complets, régions valides", () => {
   assert.equal(PAYS.length, 46);
+  assert.deepEqual(REGIONS.map((r) => r.pays.length), [46, 23, 23]);
   for (const p of PAYS) {
-    assert.ok(REGIONS.some((r) => r.id === p.region), p.id);
+    assert.equal(REGIONS.filter((r) => r.pays.includes(p)).length, 2, p.id);
     assert.ok(FORMES[p.id].d && p.anecdote, p.id);
   }
 });
@@ -37,7 +38,7 @@ test("un pays se ternit puis la révision le ravive plus longtemps", () => {
   assert.equal(m.fiche(e, "FRA").echeance, t2 + 2 * m.JOUR);
 });
 test("un pays raté revient, mais pas tout de suite", () => {
-  const e = m.nouvelEtat(), l = PAYS.filter((p) => p.region === "nord"), h = [{ id: "ISL", juste: false }];
+  const e = m.nouvelEtat(), l = PAYS.filter((p) => p.zone === "nord"), h = [{ id: "ISL", juste: false }];
   for (let i = 0; i < 3; i++) { const p = m.choisirPays(e, l, h, T); assert.notEqual(p.id, "ISL"); h.push({ id: p.id, juste: true }); }
   assert.equal(m.choisirPays(e, l, h, T).id, "ISL");
 });

@@ -17,7 +17,7 @@ function charger() {
 }
 function sauver() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {} }
 const vibrer = (m) => navigator.vibrate?.(m);
-const deRegion = (id) => PAYS.filter((p) => p.region === id);
+const deRegion = (id) => REGIONS.find((r) => r.id === id).pays;
 const EUROPE = unionCadres(PAYS.map((p) => p.id));
 const colorer = () => carte.colorer(Object.fromEntries(PAYS.map((p) => [p.id, [M.fiche(etat, p.id).niveau, M.terni(etat, p.id, maintenant())]])));
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
@@ -67,7 +67,7 @@ function ecranRegions() {
   afficher(`<div class="barre">${CROIX}<span>Choisis une région</span></div>`, `
     <div class="regions">${REGIONS.map((r) => {
       const l = deRegion(r.id), tri = [...l].sort((a, b) => M.fiche(etat, b.id).niveau - M.fiche(etat, a.id).niveau);
-      return `<button class="region" data-a="choisir" data-id="${r.id}" aria-pressed="${r.id === region}"><span>${r.nom}</span><span>${M.conquete(etat, l)} %</span>
+      return `<button class="region" data-a="choisir" data-id="${r.id}" aria-pressed="${r.id === region}"><span>${r.nom} <small>${l.length} pays</small></span><span>${M.conquete(etat, l)} %</span>
         <span class="cases">${tri.map((p) => `<i class="${M.NIVEAUX[M.fiche(etat, p.id).niveau]}"></i>`).join("")}</span></button>`; }).join("")}</div>
     <button class="bouton fort" data-a="jouer">Jouer 10 questions</button>`, {
     choisir: (b) => { region = b.dataset.id; ecranRegions(); },
@@ -82,7 +82,7 @@ function lancer(mode, liste) {
     depart: Object.fromEntries(liste.map((p) => [p.id, M.fiche(etat, p.id).niveau])) };
   question();
 }
-const cadreJeu = () => unionCadres(partie.liste.length > 1 ? partie.liste.map((p) => p.id) : deRegion(partie.liste[0].region).map((p) => p.id));
+const cadreJeu = () => unionCadres(partie.liste.length > 1 ? partie.liste.map((p) => p.id) : PAYS.filter((p) => p.zone === partie.liste[0].zone).map((p) => p.id));
 const barre = () => `<div class="barre">${CROIX}<span class="etapes" role="img" aria-label="Question ${Math.min(partie.total, partie.historique.length + 1)} sur ${partie.total}">${
   Array.from({ length: partie.total }, (_, i) => { const h = partie.historique[i];
     return `<i class="${h ? (h.juste ? "juste" : "faux") : i === partie.historique.length ? "ici" : ""}"></i>`; }).join("")}</span></div>`;

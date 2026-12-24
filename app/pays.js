@@ -1,11 +1,4 @@
-// [code, pays, capitale, région, autres graphies acceptées, anecdote]
-export const REGIONS = [
-  { id: "nord", nom: "Nord et Baltique" },
-  { id: "ouest", nom: "Ouest et Alpes" },
-  { id: "sud", nom: "Sud" },
-  { id: "balkans", nom: "Balkans" },
-  { id: "est", nom: "Est" },
-];
+// [code, pays, capitale, zone (pays voisins, pour choisir les mauvaises réponses), autres graphies acceptées, anecdote]
 
 const LISTE = [
   ["ISL", "Islande", "Reykjavik", "nord", [], "C'est la capitale d'un État souverain la plus au nord du monde."],
@@ -56,6 +49,15 @@ const LISTE = [
   ["RUS", "Russie", "Moscou", "est", ["Moscow", "Moskva"], "Saint-Pétersbourg lui a pris le titre pendant environ deux siècles, jusqu'en 1918."],
 ];
 
-export const PAYS = LISTE.map(([id, nom, capitale, region, alias, anecdote]) =>
-  ({ id, nom, capitale, region, alias, anecdote }));
+export const PAYS = LISTE.map(([id, nom, capitale, zone, alias, anecdote]) =>
+  ({ id, nom, capitale, zone, alias, anecdote }));
 export const PAR_ID = Object.fromEntries(PAYS.map((p) => [p.id, p]));
+
+// Terrains de jeu proposés au joueur
+const A_L_EST = new Set(["EST", "LVA", "LTU", "GRC", "CYP"]);
+const est = (p) => p.zone === "est" || p.zone === "balkans" || A_L_EST.has(p.id);
+export const REGIONS = [
+  { id: "europe", nom: "Toute l'Europe", pays: PAYS },
+  { id: "ouest", nom: "Ouest et Nord", pays: PAYS.filter((p) => !est(p)) },
+  { id: "est", nom: "Est et Balkans", pays: PAYS.filter(est) },
+];

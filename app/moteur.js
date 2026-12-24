@@ -60,10 +60,10 @@ export function typeQuestion(etat, id, mode) {
 const melanger = (a, alea) => { a = [...a];
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(alea() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-/** Quatre propositions, prises d'abord dans la même région. */
+/** Quatre propositions, prises d'abord dans la même zone. */
 export function propositions(id, alea = Math.random) {
   const p = PAR_ID[id];
-  const region = melanger(PAYS.filter((q) => q.id !== id && q.region === p.region), alea).slice(0, 2);
+  const region = melanger(PAYS.filter((q) => q.id !== id && q.zone === p.zone), alea).slice(0, 2);
   const autres = melanger(PAYS.filter((q) => q.id !== id && !region.includes(q)), alea).slice(0, 1);
   return melanger([p, ...region, ...autres], alea);
 }
