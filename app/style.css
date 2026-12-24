@@ -58,7 +58,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #1f8fb0; outline-
 .medailles b::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px rgb(10 51 64 / .45); }
 .gris { --c: var(--gris); } .bronze { --c: var(--bronze); } .argent { --c: var(--argent); } .or { --c: var(--or); }
 
-.jeux { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--papier2); }
+.jeux { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--papier2); }
 .jeux button { min-height: 44px; border-radius: 10px; font-weight: 700; }
 .jeux button[aria-pressed=true] { background: #fff; box-shadow: inset 0 0 0 2px var(--encre); }
 .drapeau { display: block; aspect-ratio: 4 / 3; width: 100%; border-radius: 4px; box-shadow: 0 0 0 1px rgb(10 51 64 / .3); }
@@ -69,6 +69,16 @@ button:focus-visible, input:focus-visible { outline: 3px solid #1f8fb0; outline-
 .proches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 6px; font-size: 14px; line-height: 1.2; }
 .proches .drapeau { width: 60px; margin-bottom: 4px; }
 .ligne { display: flex; align-items: center; gap: 10px; } .ligne .drapeau { width: 36px; border-radius: 2px; }
+.titre-trajet { font-size: 23px; }
+.ferme { color: var(--faux); font-weight: 650; }
+.fil { overflow-x: auto; white-space: nowrap; scrollbar-width: none; } .fil b { font-weight: 650; }
+.verdict.info { color: #37606b; }
+.saisie { display: grid; grid-template-columns: 1fr 72px; gap: 8px; } .saisie .bouton { min-height: 0; padding: 0; }
+.suggestions { display: flex; gap: 6px; overflow-x: auto; min-height: 44px; scrollbar-width: none; }
+.suggestions button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 2px var(--papier2); font-weight: 650; }
+.petits .bouton { min-height: 46px; padding-block: 6px; font-size: 16px; }
+.etoiles { display: flex; gap: 6px; } .etoiles svg { width: 40px; fill: var(--papier2); stroke: #8fb0b2; stroke-width: 1.2; stroke-linejoin: round; }
+.etoiles .pleine { fill: var(--or); stroke: #a97a00; }
 .continents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .continents button { min-height: 44px; border-radius: 12px; font-weight: 650; background: var(--papier2); }
 .continents button[aria-pressed=true] { background: var(--encre); color: #fff; }
@@ -104,4 +114,10 @@ input { font: 700 22px Bricolage, sans-serif; color: var(--encre); width: 100%; 
   body { flex-direction: row; }
   #scene { margin-bottom: 0; }
   #panneau { width: 420px; max-height: none; border-radius: 0; align-content: center; }
+}
+@media (max-height: 520px) {
+  /* clavier ouvert */
+  .pile > * + * { margin-top: 6px; } #panneau { padding: 10px 16px; } .titre-trajet { font-size: 19px; }
+  .ferme { display: none; } #scene::after { height: 46px; } #haut { padding-top: 8px; }
+  .saisie input { height: 48px; } .petits .bouton { min-height: 40px; }
 }

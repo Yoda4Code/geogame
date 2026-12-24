@@ -124,3 +124,42 @@ test("drapeaux : progression séparée des capitales", () => {
   const e = m.nouvelEtat(); m.repondre(e.drapeaux, "FRA", true, "conquete", T);
   assert.equal(m.fiche(e, "FRA").niveau, 0); assert.equal(m.fiche(e.drapeaux, "FRA").niveau, 1);
 });
+
+const Tj = await import("../app/trajets.js");
+test("trajets : frontières cohérentes", () => {
+  const v = (a, b) => Tj.VOISINS[a].has(b);
+  assert.ok(v("FRA", "ESP") && v("ZMB", "BWA") && v("EGY", "PSX") && v("AZE", "TUR") && v("CHN", "AFG"));
+  assert.ok(!v("FRA", "BRA") && !v("NAM", "ZWE") && !v("ESP", "MAR") && !v("GBR", "FRA"));
+  assert.equal(Tj.plusCourt("PRT", "VNM").length - 1, 7);
+  assert.equal(Tj.plusCourt("FRA", "BRA"), null);
+});
+test("trajets : tirages dans le bon niveau et toujours faisables", () => {
+  let fermes = 0;
+  for (const [id, n] of Object.entries(Tj.NIVEAUX_TRAJET)) for (let i = 0; i < 400; i++) {
+    const t = Tj.tirer(id), c = Tj.plusCourt(t.depart, t.arrivee, t.fermes);
+    assert.equal(c.length - 1, t.min); assert.ok(t.min >= n.min && t.min <= n.max && t.nb >= 1);
+    if (t.fermes.length) { fermes++; assert.ok(!c.includes("RUS")); assert.ok(Tj.plusCourt(t.depart, t.arrivee).length - 1 < t.min); }
+  }
+  assert.ok(fermes > 200 && fermes < 600, String(fermes));
+});
+test("trajets : jouer, indices, étoiles", () => {
+  const p = { depart: "PRT", arrivee: "DEU", fermes: ["RUS"], chemin: ["PRT"] };
+  assert.equal(Tj.avancer(p, "FRA").refus, "loin"); assert.equal(Tj.avancer(p, "RUS").refus, "ferme");
+  p.chemin = Tj.avancer(p, "ESP").chemin; assert.equal(Tj.avancer(p, "PRT").refus, "deja"); assert.equal(Tj.indice(p), "FRA");
+  assert.deepEqual(Tj.avancer(p, "FRA"), { chemin: ["PRT", "ESP", "FRA", "DEU"], arrive: true });
+  assert.equal(Tj.indice({ depart: "PRT", arrivee: "DEU", fermes: [], chemin: ["ESP", "PRT"] }), null);
+  assert.deepEqual([Tj.etoiles(3, 3, 0), Tj.etoiles(5, 3, 0), Tj.etoiles(6, 3, 0), Tj.etoiles(3, 3, 1), Tj.etoiles(3, 3, 9)], [3, 2, 1, 2, 1]);
+});
+test("trajets : trajet du jour stable et série de jours", () => {
+  assert.deepEqual(Tj.trajetDuJour("2026-12-24"), Tj.trajetDuJour("2026-12-24"));
+  assert.equal(new Set(Array.from({ length: 28 }, (_, i) => JSON.stringify(Tj.trajetDuJour(`2027-02-${String(i + 1).padStart(2, "0")}`)))).size, 28);
+  assert.equal(Tj.veille("2027-01-01"), "2026-12-31");
+  const c = m.nouvelEtat().chemins, p = (jour) => ({ niveau: "voyage", jour, chemin: ["FRA", "ESP"] });
+  Tj.terminer(c, p("2026-12-30"), 3); Tj.terminer(c, p("2026-12-31"), 1); Tj.terminer(c, p("2026-12-31"), 3); assert.equal(c.serie, 2); assert.equal(c.jour.etoiles, 1);
+  Tj.terminer(c, p("2027-01-02"), 2); assert.equal(c.serie, 1); assert.deepEqual(c.vus, ["FRA", "ESP"]);
+});
+test("trajets : reconnaître et suggérer", () => {
+  for (const p of PAYS) for (const n of [p.nom, ...(I.AUTRES_NOMS[p.id] ?? [])]) assert.equal(Tj.reconnaitre(n), p.id, n);
+  assert.equal(Tj.reconnaitre("l'allemagne"), "DEU"); assert.equal(Tj.reconnaitre("Alemagne"), "DEU"); assert.equal(Tj.reconnaitre("Atlantide"), null);
+  assert.ok(Tj.suggerer("cor").includes("PRK")); assert.ok(Tj.suggerer("sud").includes("SDS") || Tj.suggerer("sud").includes("ZAF")); assert.deepEqual(Tj.suggerer("f"), []);
+});

@@ -19,10 +19,10 @@ export function creerCarte(canvas) {
   const ctx = canvas.getContext("2d");
   const teintes = Object.fromEntries(PAYS.map((p) => [p.id, { de: TERRE, vers: TERRE, t0: 0 }]));
   let L = 0, H = 0, vue = { x: 500, y: 500, k: 0.4 }, trajet = null, cadreVoulu = null, marges = [20, 20, 20, 20];
-  let cible = null, actifs = null, pointeurs = [], auToucher = null, enAttente = false, D = null, scene = null;
+  let cibles = [], actifs = null, pointeurs = [], auToucher = null, enAttente = false, D = null, scene = null;
   // Zoom maximal équivalent sur toutes les cartes, en pixels par km
   const kMax = () => (D.nom === "monde" ? 8 : 1.1 * D.km);
-  const minuscule = (id) => { if (D.nom === "monde") return id === cible && taille(id) < 14; return taille(id) < 7; };
+  const minuscule = (id) => { if (D.nom === "monde") return cibles.includes(id) && taille(id) < 14; return taille(id) < 7; };
   const taille = (id) => { const [a, b, c, d] = D.formes[id].cadre; return Math.max(c - a, d - b) * vue.k; };
 
   const demander = () => { if (!enAttente) { enAttente = true; requestAnimationFrame(dessiner); } };
@@ -62,14 +62,15 @@ export function creerCarte(canvas) {
       ctx.fillStyle = css(c); ctx.fill(D.traces[id]); ctx.stroke(D.traces[id]);
     }
     ctx.globalAlpha = 1;
-    if (cible && D.formes[cible]) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5 / vue.k; ctx.stroke(D.traces[cible]); }
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5 / vue.k;
+    for (const id of cibles) if (D.formes[id]) ctx.stroke(D.traces[id]);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const id of D.ids) if (minuscule(id)) {
       const [x, y] = versEcran(D.formes[id].xy);
       ctx.globalAlpha = actifs && !actifs.has(id) ? 0.4 : 1;
-      ctx.beginPath(); ctx.arc(x, y, cible === id ? 7 : 3.5, 0, 7);
+      ctx.beginPath(); ctx.arc(x, y, cibles.includes(id) ? 7 : 3.5, 0, 7);
       ctx.fillStyle = css(couleur(id, t)[0]); ctx.fill();
-      ctx.lineWidth = cible === id ? 2.5 : 1; ctx.strokeStyle = cible === id ? "#fff" : MER; ctx.stroke();
+      ctx.lineWidth = cibles.includes(id) ? 2.5 : 1; ctx.strokeStyle = cibles.includes(id) ? "#fff" : MER; ctx.stroke();
     }
     ctx.globalAlpha = 1;
     pointeurs.forEach(epingle);
@@ -147,7 +148,7 @@ export function creerCarte(canvas) {
 
   return {
     /** Met en place une carte et ce qu'on y montre.
-     *  cadre : liste de pays, ou { pays, xy, contexte } pour se rapprocher d'une capitale. */
+     *  cadre : liste de pays, { points, contexte } autour de plusieurs capitales, ou { pays, xy, contexte } pour se rapprocher d'une capitale. */
     async montrer(s) {
       scene = s;
       let d;
@@ -156,10 +157,13 @@ export function creerCarte(canvas) {
         if (scene !== s) return;
       }
       const change = D !== d;
-      D = d; cible = s.cible ?? null; actifs = s.actifs ? new Set(s.actifs) : null; auToucher = s.auToucher ?? null;
+      D = d; cibles = [s.cible ?? []].flat(); actifs = s.actifs ? new Set(s.actifs) : null; auToucher = s.auToucher ?? null;
       let c;
       if (Array.isArray(s.cadre)) c = unionCadres(s.cadre.map((id) => d.formes[id].cadre));
-      else {
+      else if (s.cadre.points) {
+        const r = s.cadre.contexte / d.km;
+        c = unionCadres(s.cadre.points.map((id) => { const [x, y] = d.formes[id].xy; return [x - r, y - r, x + r, y + r]; }));
+      } else {
         const f = d.formes[s.cadre.pays], r = s.cadre.contexte / d.km;
         c = unionCadres([f.cadre, [f.xy[0] - r, f.xy[1] - r, f.xy[0] + r, f.xy[1] + r], ...(s.cadre.xy ? [[...s.cadre.xy, ...s.cadre.xy]] : [])]);
       }

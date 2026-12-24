@@ -1,6 +1,7 @@
 import { PAYS, PAR_ID, CONTINENTS, TERRAINS, terrain } from "./pays.js";
 import { creerCarte } from "./carte.js";
 import * as M from "./moteur.js";
+import { creerTrajets } from "./ecran-trajets.js";
 import DRAPEAUX from "./drapeaux.js";
 import { ANECDOTES, drapeauxProches, JUMEAUX } from "./drapeaux-infos.js";
 
@@ -47,22 +48,31 @@ function arreter() { cancelAnimationFrame(minuterie); clearTimeout(partie?.atten
 const medaille = (n) => ["à trouver", "bronze", "argent", "or"][n];
 const compter = (liste) => { const n = [0, 0, 0, 0]; liste.forEach((p) => n[M.fiche(J(), p.id).niveau]++); return n; };
 
+const selecteur = () => `<div class="jeux">${[["capitales", "Capitales"], ["drapeaux", "Drapeaux"], ["trajets", "Trajets"]].map(([id, nom]) =>
+  `<button data-a="jeu" data-id="${id}" aria-pressed="${id === etat.jeu}">${nom}</button>`).join("")}</div>`;
+const boutonInstaller = () => (installation ? `<button class="bouton" data-a="installer">Installer sur le téléphone</button>` : "");
+Object.assign(ACTIONS, {
+  jeu: (b) => { etat.jeu = b.dataset.id; sauver(); ecranAccueil(); },
+  installer: async () => { const i = installation; installation = null; await i.prompt(); ecranAccueil(); },
+});
+const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, selecteur, croix: CROIX, bas: boutonInstaller,
+  debuter: () => { arreter(); partie = { mode: "trajet" }; } });
+
 function ecranAccueil() {
-  arreter(); colorer();
+  arreter();
+  if (etat.jeu === "trajets") return trajets.accueil();
+  colorer();
   carte.montrer({ carte: "monde", cadre: ids(PAYS), marges: [120, 10, 36, 10] });
   const n = compter(PAYS), aRaviver = M.ternis(J(), maintenant()).length;
   afficher(`<h1>Cap</h1><p class="bilan-carte">${n[0] < PAYS.length ? `Monde conquis à ${M.conquete(J())} %` : enDrapeaux() ? "Tous les drapeaux sont à conquérir" : "Le monde est à conquérir"}</p>`, `
-    <div class="jeux">${[["capitales", "Capitales"], ["drapeaux", "Drapeaux"]].map(([id, nom]) =>
-      `<button data-a="jeu" data-id="${id}" aria-pressed="${id === etat.jeu}">${nom}</button>`).join("")}</div>
+    ${selecteur()}
     <ul class="medailles">
       ${n.map((x, i) => `<li class="${M.NIVEAUX[i]}"><b>${x}</b>${medaille(i)}</li>`).join("")}
     </ul>
     <button class="bouton fort" data-a="regions">Jouer</button>
     <button class="bouton" data-a="reviser" ${aRaviver ? "" : "disabled"}>Réviser<small>${aRaviver ? `${aRaviver} pays terni${aRaviver > 1 ? "s" : ""}` : "Aucun pays terni"}</small></button>
-    ${installation ? `<button class="bouton" data-a="installer">Installer sur le téléphone</button>` : ""}`, {
-    jeu: (b) => { etat.jeu = b.dataset.id; sauver(); ecranAccueil(); },
+    ${boutonInstaller()}`, {
     reviser: () => aller(() => lancer("revision", M.ternis(J(), maintenant()).slice(0, M.QUESTIONS_PAR_PARTIE))),
-    installer: async () => { const i = installation; installation = null; await i.prompt(); ecranAccueil(); },
   });
 }
 
