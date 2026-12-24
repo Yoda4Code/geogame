@@ -69,6 +69,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #1f8fb0; outline-
 .proches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 6px; font-size: 14px; line-height: 1.2; }
 .proches .drapeau { width: 60px; margin-bottom: 4px; }
 .ligne { display: flex; align-items: center; gap: 10px; } .ligne .drapeau { width: 36px; border-radius: 2px; }
+.etapes-installation { padding-left: 1.3em; } .etapes-installation li + li { margin-top: 8px; } .etapes-installation li::marker { font-weight: 800; }
 .titre-trajet { font-size: 23px; }
 .ferme { color: var(--faux); font-weight: 650; }
 .fil { overflow-x: auto; white-space: nowrap; scrollbar-width: none; } .fil b { font-weight: 650; }

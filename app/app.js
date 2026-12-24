@@ -50,13 +50,36 @@ const compter = (liste) => { const n = [0, 0, 0, 0]; liste.forEach((p) => n[M.fi
 
 const selecteur = () => `<div class="jeux">${[["capitales", "Capitales"], ["drapeaux", "Drapeaux"], ["trajets", "Trajets"]].map(([id, nom]) =>
   `<button data-a="jeu" data-id="${id}" aria-pressed="${id === etat.jeu}">${nom}</button>`).join("")}</div>`;
-const boutonInstaller = () => (installation ? `<button class="bouton" data-a="installer">Installer sur le téléphone</button>` : "");
+const UA = navigator.userAgent;
+const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(UA);
+const DANS_UNE_APPLI = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|Snapchat|TikTok|musical_ly|Line\//i.test(UA);
+const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const boutonInstaller = () => (!DEJA_INSTALLE && (installation || IOS || ANDROID) ? `<button class="bouton" data-a="installer">Installer sur le téléphone</button>` : "");
 Object.assign(ACTIONS, {
   jeu: (b) => { etat.jeu = b.dataset.id; sauver(); ecranAccueil(); },
-  installer: async () => { const i = installation; installation = null; await i.prompt(); ecranAccueil(); },
+  installer: async () => {
+    if (!installation) return aller(ecranInstaller);
+    const i = installation; installation = null; await i.prompt(); ecranAccueil(); },
 });
 const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, selecteur, croix: CROIX, bas: boutonInstaller,
   debuter: () => { arreter(); partie = { mode: "trajet" }; } });
+
+/** Marche à suivre quand le navigateur ne propose pas l'installation lui-même. */
+function ecranInstaller() {
+  const etapes = DANS_UNE_APPLI
+    ? [`Touche le menu de cette page (⋮ ou …), puis « Ouvrir dans ${IOS ? "Safari" : "Chrome"} » ou « Ouvrir dans le navigateur ».`, "Touche à nouveau « Installer sur le téléphone »."]
+    : IOS ? ["Touche le bouton Partager : un carré avec une flèche vers le haut. Il est parfois rangé dans le menu … du navigateur.", "Fais défiler et touche « Sur l'écran d'accueil ».", "Touche « Ajouter »."]
+      : ["Ouvre cette page dans Chrome, si ce n'est pas déjà fait.", "Touche le menu ⋮ en haut à droite.", "Touche « Ajouter à l'écran d'accueil » ou « Installer l'application »."];
+  afficher(`<div class="barre">${CROIX}<span>Installer Cap</span></div>`, `<h2>${DANS_UNE_APPLI ? "Ouvre d'abord le vrai navigateur" : "Ajoute Cap à ton écran d'accueil"}</h2>
+    <ol class="etapes-installation">${etapes.map((e) => `<li>${e}</li>`).join("")}</ol>
+    <p class="consigne">Si Cap est déjà installé, ouvre-le depuis son icône.</p>
+    <div class="deux"><button class="bouton" data-a="copier">Copier le lien</button><button class="bouton fort" data-a="accueil">Compris</button></div>`, {
+    copier: async (b) => { try { await navigator.clipboard.writeText(location.origin + location.pathname); b.textContent = "Lien copié"; } catch { b.textContent = location.host + location.pathname; } },
+  });
+}
+// iPhone : le clavier recouvre la page au lieu de la réduire, on ajuste donc la hauteur nous-mêmes.
+if (IOS && window.visualViewport) visualViewport.addEventListener("resize", () => { document.body.style.height = `${visualViewport.height}px`; scrollTo(0, 0); });
 
 function ecranAccueil() {
   arreter();
