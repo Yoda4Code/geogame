@@ -248,5 +248,14 @@ if (history.state?.jeu) history.replaceState(null, "");
 ecranAccueil();
 document.fonts?.ready.then(() => carte.redessiner());
 navigator.storage?.persist?.();
-if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js");
+
+// Mises à jour : vérifiées à chaque retour dans le jeu, appliquées sur l'accueil pour ne pas couper une partie.
+let aJour = true;
+const appliquer = () => { if (!aJour && !partie && !history.state?.jeu) location.reload(); };
+if ("serviceWorker" in navigator && isSecureContext) {
+  const sw = navigator.serviceWorker, dejaInstalle = !!sw.controller;
+  sw.addEventListener("controllerchange", () => { if (dejaInstalle) { aJour = false; appliquer(); } });
+  sw.register("sw.js").then((r) => document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update().catch(() => {}); }));
+  addEventListener("popstate", appliquer);
+}
 for (const c of Object.keys(CONTINENTS)) carte.precharger(c);
