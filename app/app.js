@@ -27,7 +27,8 @@ const vibrer = (m) => navigator.vibrate?.(m);
 const ids = (liste) => liste.map((p) => p.id);
 const duContinent = (c) => ids(PAYS.filter((p) => p.continent === c));
 const MARGES = [64, 24, 46, 24];
-const colorer = () => carte.colorer(Object.fromEntries(PAYS.map((p) => [p.id, [M.fiche(J(), p.id).niveau, M.terni(J(), p.id, maintenant())]])));
+const colorer = (options) => carte.colorer(Object.fromEntries(PAYS.map((p) => [p.id, [M.fiche(J(), p.id).niveau, M.terni(J(), p.id, maintenant())]])), options);
+let pourDefi = false; // partie lancée depuis « Défier un pote »
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 const CROIX = `<button class="fermer" data-a="quitter" aria-label="Quitter"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M4 4l14 14M18 4L4 18"/></svg></button>`;
 
@@ -56,7 +57,7 @@ const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.ma
 const ANDROID = /Android/.test(UA);
 const DANS_UNE_APPLI = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|Snapchat|TikTok|musical_ly|Line\//i.test(UA);
 const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const boutonInstaller = () => (!DEJA_INSTALLE && (installation || IOS || ANDROID) ? `<button class="bouton" data-a="installer">Installer sur le téléphone</button>` : "");
+const boutonInstaller = () => (!DEJA_INSTALLE && (installation || IOS || ANDROID) ? `<button class="lien" data-a="installer">Installer Cap sur le téléphone</button>` : "");
 Object.assign(ACTIONS, {
   jeu: (b) => { etat.jeu = b.dataset.id; sauver(); ecranAccueil(); },
   installer: async () => {
@@ -65,15 +66,17 @@ Object.assign(ACTIONS, {
 });
 const boutonsFin = (defi, action, texte) => defi
   ? `<div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="defier">Renvoyer le défi</button></div>`
+  : pourDefi ? `<div class="deux"><button class="bouton" data-a="${action}">${texte}</button><button class="bouton fort" data-a="defier">Envoyer le défi</button></div>`
   : `<button class="bouton" data-a="defier">Défier un pote</button><div class="deux"><button class="bouton" data-a="accueil">Accueil</button><button class="bouton fort" data-a="${action}">${texte}</button></div>`;
-const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, selecteur, croix: CROIX, bas: boutonInstaller, duel, boutonsFin, ecranEnvoi,
+const trajets = creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, selecteur, croix: CROIX, bas: boutonInstaller, duel, boutonsFin, ecranEnvoi, globe,
+  defier: () => { pourDefi = true; },
   partager: (texte, b) => partager(`${texte}\n${adresse()}#jour`, b),
   debuter: () => { arreter(); partie = { mode: "trajet" }; } });
 
 /** Marche à suivre quand le navigateur ne propose pas l'installation lui-même. */
 function ecranInstaller() {
   const etapes = DANS_UNE_APPLI
-    ? [`Touche le menu de cette page (⋮ ou …), puis « Ouvrir dans ${IOS ? "Safari" : "Chrome"} » ou « Ouvrir dans le navigateur ».`, "Touche à nouveau « Installer sur le téléphone »."]
+    ? [`Touche le menu de cette page (⋮ ou …), puis « Ouvrir dans ${IOS ? "Safari" : "Chrome"} » ou « Ouvrir dans le navigateur ».`, "Touche à nouveau « Installer Cap sur le téléphone »."]
     : IOS ? ["Touche le bouton Partager : un carré avec une flèche vers le haut. Il est parfois rangé dans le menu … du navigateur.", "Fais défiler et touche « Sur l'écran d'accueil ».", "Touche « Ajouter »."]
       : ["Ouvre cette page dans Chrome, si ce n'est pas déjà fait.", "Touche le menu ⋮ en haut à droite.", "Touche « Ajouter à l'écran d'accueil » ou « Installer l'application »."];
   afficher(`<div class="barre">${CROIX}<span>Installer Cap</span></div>`, `<h2>${DANS_UNE_APPLI ? "Ouvre d'abord le vrai navigateur" : "Ajoute Cap à ton écran d'accueil"}</h2>
@@ -86,22 +89,70 @@ function ecranInstaller() {
 // iPhone : le clavier recouvre la page au lieu de la réduire, on ajuste donc la hauteur nous-mêmes.
 if (IOS && window.visualViewport) visualViewport.addEventListener("resize", () => { document.body.style.height = `${visualViewport.height}px`; scrollTo(0, 0); });
 
+const REGARD = { europe: [15, 48], afrique: [18, 3], asie: [88, 30], amerique: [-80, 12], oceanie: [150, -22], monde: [15, 25] };
+/** Le globe de l'accueil : on le fait tourner, on touche un pays pour ouvrir sa fiche. */
+function globe(pays = null) {
+  carte.montrer({ carte: "globe", vers: REGARD[terrain(etat.terrain).carte], pays, cible: pays, marges: [pays ? 64 : 104, 0, 34, 0], auToucher: (id) => aller(() => fichePays(id)) });
+}
+
+const NOMS_MODES = { conquete: "Conquête", epingle: "Épingle", chrono: "Chrono" };
 function ecranAccueil() {
-  arreter();
+  arreter(); pourDefi = false;
   if (etat.jeu === "trajets") return trajets.accueil();
-  colorer();
-  carte.montrer({ carte: "monde", cadre: ids(PAYS), marges: [120, 10, 36, 10] });
-  const n = compter(PAYS), aRaviver = M.ternis(J(), maintenant()).length;
+  colorer(); globe();
+  const n = compter(PAYS), aRaviver = M.ternis(J(), maintenant()).length, dernier = etat.derniers[etat.jeu];
   afficher(`<h1>Cap</h1><p class="bilan-carte">${n[0] < PAYS.length ? `Monde conquis à ${M.conquete(J())} %` : enDrapeaux() ? "Tous les drapeaux sont à conquérir" : "Le monde est à conquérir"}</p>`, `
     ${selecteur()}
     <ul class="medailles">
       ${n.map((x, i) => `<li class="${M.NIVEAUX[i]}"><b>${x}</b>${medaille(i)}</li>`).join("")}
     </ul>
-    <button class="bouton fort" data-a="regions">Jouer</button>
-    <button class="bouton" data-a="reviser" ${aRaviver ? "" : "disabled"}>Réviser<small>${aRaviver ? `${aRaviver} pays terni${aRaviver > 1 ? "s" : ""}` : "Aucun pays terni"}</small></button>
+    ${dernier ? `<button class="bouton fort" data-a="continuer">Continuer<small>${NOMS_MODES[dernier.mode]} : ${terrain(dernier.terrain).nom}</small></button>` : `<button class="bouton fort" data-a="regions">Jouer</button>`}
+    <div class="${dernier ? "modes" : "deux"}">
+      ${dernier ? `<button class="bouton" data-a="regions">Terrains<small>Choisir</small></button>` : ""}
+      <button class="bouton" data-a="reviser" ${aRaviver ? "" : "disabled"}>Réviser<small>${aRaviver ? `${aRaviver} terni${aRaviver > 1 ? "s" : ""}` : "Rien à revoir"}</small></button>
+      <button class="bouton" data-a="defi">Défier<small>Un pote</small></button>
+    </div>
     ${boutonInstaller()}`, {
+    continuer: () => aller(() => {
+      const t = terrain(dernier.terrain);
+      if (dernier.mode === "epingle") return lancer("epingle", M.choixEpingle(J(), t.pays), t);
+      if (dernier.mode === "chrono" && M.decouverts(J(), t.pays).length >= M.MIN_CHRONO) return lancerChrono(t);
+      lancer("conquete", t.pays, t);
+    }),
+    defi: () => { pourDefi = true; aller(ecranRegions); },
     reviser: () => aller(() => lancer("revision", M.ternis(J(), maintenant()).slice(0, M.QUESTIONS_PAR_PARTIE))),
   });
+}
+
+/** Fiche d'un pays touché sur le globe. Ce qui n'est pas encore trouvé reste caché. */
+function fichePays(id) {
+  const p = PAR_ID[id], cap = M.fiche(etat, id).niveau, dra = M.fiche(etat.drapeaux, id).niveau, t = terrain(p.continent);
+  globe(id);
+  const ligne = (nom, valeur, n) => `<li><span>${nom}<br><b>${n ? valeur : "Pas encore trouvé" + (nom === "Capitale" ? "e" : "")}</b></span><span class="niveau ${M.NIVEAUX[n]}">${medaille(n)}</span></li>`;
+  afficher(`<div class="barre">${CROIX}<span>${t.nom}</span></div>`, `
+    <div class="fiche">${dra ? drapeau(id) : `<span class="drapeau cache" role="img" aria-label="Drapeau à trouver">?</span>`}<h2>${p.nom}</h2></div>
+    <ul class="liste">${ligne("Capitale", p.capitale, cap)}${ligne("Drapeau", "Trouvé", dra)}</ul>
+    ${cap ? `<p>${p.anecdote}</p>` : ""}
+    <button class="bouton fort" data-a="ici">Jouer ici<small>${t.nom}</small></button>`, {
+    ici: () => { if (etat.jeu === "trajets") etat.jeu = "capitales"; etat.terrain = t.id; sauver(); ecranRegions(); } });
+}
+
+/** Fête quand ce pays était le dernier de son continent à atteindre ce niveau, une seule fois. */
+function feteAFaire(p, atteint) {
+  const n = Math.min(...PAYS.filter((q) => q.continent === p.continent).map((q) => M.fiche(J(), q.id).niveau)), faites = (J().fetes ??= []);
+  if (n !== atteint || faites.includes(`${p.continent}-${n}`)) return null;
+  for (let i = 1; i <= n; i++) if (!faites.includes(`${p.continent}-${i}`)) faites.push(`${p.continent}-${i}`);
+  sauver();
+  return n;
+}
+function ecranFete(p, n, suite) {
+  const t = terrain(p.continent), sujet = enDrapeaux() ? "drapeaux" : "capitales";
+  colorer(); carte.montrer({ carte: p.continent, cadre: ids(t.pays), marges: MARGES }); carte.vague(ids(t.pays), p.id, p.continent);
+  vibrer([40, 60, 40, 60, 40, 60, 160]);
+  afficher("", `<h2 class="fete">${t.nom} en ${M.NIVEAUX[n]} !</h2>
+    <p>${[`Tu as trouvé les ${t.pays.length} ${sujet}. Prochaine étape : l'argent.`, `Les ${t.pays.length} ${sujet} sont au moins en argent. Il reste l'or.`, `Les ${t.pays.length} ${sujet} sont en or. Tu peux difficilement faire mieux.`][n - 1]}</p>
+    <div class="deux"><button class="bouton" data-a="partager">Partager</button><button class="bouton fort" data-a="suite">Continuer</button></div>`, {
+    suite, partager: (b) => partager(`${t.nom} en ${M.NIVEAUX[n]} sur Cap : ${t.pays.length} ${sujet} ! Et toi ?\n${adresse()}`, b) });
 }
 
 // Jusqu'à 60 pays, une case par pays ; au-delà, une part par niveau.
@@ -116,7 +167,7 @@ function ecranRegions() {
   const t = terrain(etat.terrain), connus = M.decouverts(J(), t.pays).length, record = J().records[t.id];
   carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES });
   const choisir = (id) => { etat.terrain = id; sauver(); ecranRegions(); };
-  afficher(`<div class="barre">${CROIX}<span>${enDrapeaux() ? "Drapeaux" : "Capitales"} : où veux-tu jouer ?</span></div>`, `
+  afficher(`<div class="barre">${CROIX}<span>${pourDefi ? "Défi : choisis le terrain" : `${enDrapeaux() ? "Drapeaux" : "Capitales"} : où veux-tu jouer ?`}</span></div>`, `
     <div class="continents">${[["monde", "Monde"], ...Object.entries(CONTINENTS).map(([id, c]) => [id, c.nom])].map(([id, nom]) =>
       `<button data-a="continent" data-id="${id}" aria-pressed="${id === t.carte}">${nom}</button>`).join("")}</div>
     <div class="regions">${TERRAINS.filter((r) => r.carte === t.carte).map((r) =>
@@ -140,6 +191,7 @@ function lancer(mode, liste, t = terrain("monde"), defi = null) {
   arreter();
   partie = { mode, liste, terrain: t, defi, score: 0, temps: 0, posees: [], historique: [], total: mode !== "conquete" ? liste.length : M.QUESTIONS_PAR_PARTIE,
     depart: Object.fromEntries(liste.map((p) => [p.id, M.fiche(J(), p.id).niveau])) };
+  if (!defi && mode !== "revision") { etat.derniers[etat.jeu] = { mode, terrain: t.id }; sauver(); }
   question();
 }
 /** Sur un terrain mondial, on montre le continent du pays, sauf quand cela donnerait la réponse. */
@@ -253,7 +305,9 @@ function corriger(p, juste, detail, xy) {
   vibrer(juste ? 25 : [40, 60, 40]);
   carte.montrer({ carte: p.continent, cible: p.id, marges: [80, 40, 56, 40], cadre: { pays: p.id, xy, contexte },
     pointeurs: [...(xy ? [{ xy }] : []), { pays: p.id, genre: enDrapeaux() ? "nom" : "capitale", texte: enDrapeaux() ? p.nom : p.capitale }] });
-  colorer();
+  colorer({ onde: apres > avant ? p.id : null });
+  if (apres === 3 && avant === 2) vibrer([25, 60, 25, 60, 120]);
+  const fete = apres > avant ? feteAFaire(p, apres) : null;
   const nom = M.NIVEAUX[apres];
   const change = apres > avant ? `${p.nom} passe en ${nom}` : apres < avant ? (apres ? `${p.nom} redescend en ${nom}` : `${p.nom} est à reconquérir`)
     : apres ? `${p.nom} reste en ${nom}` : `${p.nom} reste à trouver`;
@@ -261,7 +315,8 @@ function corriger(p, juste, detail, xy) {
   afficher(barre(), `<p class="verdict ${juste ? "juste" : "faux"}" role="status">${epingle ? `${points} point${points > 1 ? "s" : ""}.` : juste ? "Bien joué." : "Raté."} ${detail}</p>
     ${enDrapeaux() ? ficheDrapeau(p) : `<h2 class="serre">${p.capitale}${p.nom === p.capitale ? "" : `, ${p.nom}`}</h2>
     <p>${p.anecdote}</p>`}${epingle ? `<p><b>Score : ${partie.score}</b> sur ${partie.historique.length * 100}</p>` : libre ? "" : `<p class="niveau ${nom}">${change}</p>`}
-    <button class="bouton fort" data-a="suite">${fini ? "Voir le bilan" : "Question suivante"}</button>`, { suite: !fini ? question : epingle ? bilanEpingle : bilan });
+    <button class="bouton fort" data-a="suite">${fini ? "Voir le bilan" : "Question suivante"}</button>`, {
+    suite: () => { const suite = !fini ? question : epingle ? bilanEpingle : bilan; if (fete) ecranFete(p, fete, suite); else suite(); } });
 }
 
 function ficheDrapeau(p) {
@@ -319,7 +374,7 @@ function ecranEnvoi(d) {
 }
 
 function ecranDefi(d) {
-  arreter(); etat.jeu = d.jeu; sauver();
+  arreter(); pourDefi = false; etat.jeu = d.jeu; sauver();
   const lui = D.echapper(d.pseudo || "Un pote"), t = terrain(d.terrain);
   if (d.genre === "t") carte.montrer({ carte: "monde", cadre: ids(PAYS), marges: MARGES });
   else { colorer(); carte.montrer({ carte: t.carte, actifs: ids(t.pays), cadre: ids(t.pays), marges: MARGES }); }
@@ -376,6 +431,7 @@ function lancerChrono(t, defi = null) {
   arreter();
   const graine = defi?.graine ?? Math.floor(Math.random() * 2 ** 32);
   partie = { mode: "chrono", terrain: t, defi, graine, alea: D.hasard(graine), pool: defi?.pays ?? M.decouverts(J(), t.pays), score: 0, combo: 0, meilleur: 0, justes: 0, rates: [], fin: performance.now() + M.DUREE_CHRONO * 1000, dernier: null };
+  if (!defi) { etat.derniers[etat.jeu] = { mode: "chrono", terrain: t.id }; sauver(); }
   colorer();
   haut.innerHTML = `<div class="barre">${CROIX}<span class="temps"><i></i></span><span class="score">0</span></div><p class="combo"></p>`;
   $(".fermer").onclick = ACTIONS.quitter;
@@ -438,4 +494,4 @@ if ("serviceWorker" in navigator && isSecureContext) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) inscrire(); });
   addEventListener("popstate", appliquer);
 }
-for (const c of Object.keys(CONTINENTS)) carte.precharger(c);
+for (const c of ["monde", ...Object.keys(CONTINENTS)]) carte.precharger(c);

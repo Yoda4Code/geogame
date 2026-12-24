@@ -15,6 +15,7 @@ export function migrer(e) {
   if (!e.records) { e.records = e.record ? { europe: e.record } : {}; delete e.record; }
   e.terrain ??= "europe";
   e.jeu ??= "capitales";
+  e.derniers ??= {}; // dernière partie de chaque jeu, pour « Continuer »
   e.chemins ??= { vus: [], niveaux: {}, jour: null, serie: 0 };
   e.drapeaux ??= { pays: {}, records: {} }; // progression séparée
   return e;

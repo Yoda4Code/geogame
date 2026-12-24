@@ -1,6 +1,6 @@
 // VERSION est remplacée automatiquement à chaque publication.
 const VERSION = "cap-1";
-const FICHIERS = ["./", "index.html", "style.css", "app.js", "carte.js", "geometrie.js", "drapeaux.js", "drapeaux-infos.js", "voisins.js", "trajets.js", "defis.js", "ecran-trajets.js", ...["monde", "europe", "afrique", "asie", "amerique", "oceanie"].map((c) => `cartes/${c}.js`), "moteur.js", "pays.js",
+const FICHIERS = ["./", "index.html", "style.css", "app.js", "carte.js", "geometrie.js", "drapeaux.js", "drapeaux-infos.js", "voisins.js", "trajets.js", "defis.js", "ecran-trajets.js", "globe.js", ...["globe", "monde", "europe", "afrique", "asie", "amerique", "oceanie"].map((c) => `cartes/${c}.js`), "moteur.js", "pays.js",
   "police.woff2", "police-ext.woff2", "manifest.webmanifest", "icones/icone.svg", "icones/icone-192.png", "icones/icone-512.png", "icones/icone-masque-512.png"];
 // Télécharge un fichier, en réessayant si le réseau flanche
 async function garder(cache, f, essais = 5) {

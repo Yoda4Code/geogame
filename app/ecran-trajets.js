@@ -2,7 +2,7 @@
 import { PAR_ID, PAYS } from "./pays.js";
 import * as T from "./trajets.js";
 
-export function creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, debuter, croix, selecteur, bas, duel, boutonsFin, ecranEnvoi, partager }) {
+export function creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, debuter, croix, selecteur, bas, duel, boutonsFin, ecranEnvoi, partager, globe, defier }) {
   const $ = (s) => document.querySelector(s);
   const nom = (id) => PAR_ID[id].nom;
   const frontieres = (n) => `${n} frontière${n > 1 ? "s" : ""}`;
@@ -16,15 +16,16 @@ export function creerTrajets({ carte, etat, sauver, afficher, aller, vibrer, deb
     const c = etat.chemins, jour = aujourdhui(), fait = c.jour?.date === jour, serie = fait || c.jour?.date === T.veille(jour) ? c.serie : 0;
     const vus = c.vus.filter((id) => T.RELIES.includes(id));
     teinter(vus);
-    carte.montrer({ carte: "monde", cadre: PAYS.map((p) => p.id), marges: [120, 10, 36, 10] });
+    globe();
     afficher(`<h1>Cap</h1><p class="bilan-carte">${vus.length ? `${vus.length} pays traversé${vus.length > 1 ? "s" : ""} sur ${T.RELIES.length}` : "Relie deux pays par la terre"}</p>`, `
       ${selecteur()}
       <button class="bouton fort" data-a="jour" ${fait ? "disabled" : ""}>Trajet du jour<small>${fait ? `Fait, avec ${c.jour.etoiles} étoile${c.jour.etoiles > 1 ? "s" : ""}. Reviens demain.` : serie ? `${serie} jour${serie > 1 ? "s" : ""} de suite` : "Un nouveau chaque jour"}</small></button>
       <div class="modes">${Object.entries(T.NIVEAUX_TRAJET).map(([id, n]) => `<button class="bouton" data-a="niveau" data-id="${id}">${n.nom}<small>${
-        id === "expedition" ? `${n.min} pas et plus` : `${n.min} à ${n.max} pas`}</small><small>${c.niveaux[id]?.etoiles ?? 0} étoiles</small></button>`).join("")}</div>
-      <p class="consigne">Un pas, c'est une frontière franchie. Vise le chemin le plus court.</p>
+        id === "expedition" ? `${n.min} pas et +` : `${n.min} à ${n.max} pas`}</small><small>${c.niveaux[id]?.etoiles ?? 0} étoiles</small></button>`).join("")}</div>
+      <button class="bouton" data-a="defi">Défier<small>Un voyage à envoyer à un pote</small></button>
       ${bas()}`, {
       jour: () => aller(() => lancer(T.trajetDuJour(aujourdhui()))),
+      defi: () => { defier(); aller(() => lancer(T.tirer("voyage"))); },
       niveau: (b) => aller(() => lancer(T.tirer(b.dataset.id))),
     });
   }
