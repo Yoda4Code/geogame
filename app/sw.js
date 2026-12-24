@@ -20,5 +20,7 @@ self.addEventListener("activate", (e) => e.waitUntil(caches.keys()
   .then((k) => Promise.all(k.filter((n) => n.startsWith("cap-") && n !== VERSION).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  // En développement, toujours les fichiers du disque ; le cache ne sert que si le serveur est arrêté.
+  if (self.location.hostname === "localhost") return e.respondWith(fetch(e.request, { cache: "no-store" }).catch(() => caches.match(e.request, { ignoreSearch: true })));
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r ?? fetch(e.request)));
 });
